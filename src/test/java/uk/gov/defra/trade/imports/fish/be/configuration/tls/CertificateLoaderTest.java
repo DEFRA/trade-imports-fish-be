@@ -1,8 +1,7 @@
 package uk.gov.defra.trade.imports.fish.be.configuration.tls;
 
-import static org.junit.jupiter.api.Assertions.*;
-
 import java.util.Base64;
+import static org.junit.jupiter.api.Assertions.*;
 import org.junit.jupiter.api.Test;
 
 class CertificateLoaderTest {

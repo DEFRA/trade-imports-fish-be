@@ -8,6 +8,7 @@ import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
+
 import uk.gov.defra.trade.imports.fish.be.domain.ExportRegion;
 
 @Target(ElementType.TYPE)
@@ -20,9 +21,9 @@ public @interface ValidExportDetails {
 
     Class<? extends Payload>[] payload() default {};
 
-    class Validator implements ConstraintValidator<ValidExportDetails, PatchNotificationRequest.NotificationFields> {
+    class Validator implements ConstraintValidator<ValidExportDetails, NotificationFields> {
         @Override
-        public boolean isValid(PatchNotificationRequest.NotificationFields fields,
+        public boolean isValid(NotificationFields fields,
             ConstraintValidatorContext context) {
             if (fields == null || fields.countryOfExport() == null) {
                 return fields == null || fields.ched() == null;
