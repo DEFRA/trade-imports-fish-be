@@ -1,16 +1,16 @@
 package uk.gov.defra.trade.imports.fish.be.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static uk.gov.defra.trade.imports.fish.be.NotificationSchemaAssertions.assertAggregate;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static uk.gov.defra.trade.imports.fish.be.NotificationSchemaAssertions.assertAggregate;
 
-import com.jayway.jsonpath.JsonPath;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.jayway.jsonpath.JsonPath;
 import com.mongodb.ConnectionString;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
@@ -26,10 +26,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Primary;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.http.MediaType;
@@ -39,7 +39,8 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.containers.MongoDBContainer;
 import org.testcontainers.utility.DockerImageName;
-import uk.gov.defra.trade.imports.fish.be.domain.Notification;
+
+import uk.gov.defra.trade.imports.fish.be.domain.NotificationAggregate;
 import uk.gov.defra.trade.imports.fish.be.domain.repository.NotificationRepository;
 
 @ExtendWith(OutputCaptureExtension.class)
@@ -185,6 +186,42 @@ class NotificationIT {
         var notification = stored.get("notification", org.bson.Document.class);
         assertThat(notification).containsEntry("countryOfExport", "FR").containsEntry("exportRegion", "EU")
             .doesNotContainKey("ched");
+    }
+
+    @Test
+    void patchesCommoditiesAndReadsBackStoredSpeciesAndWeights() throws Exception {
+        String id = UUID.randomUUID().toString();
+        assertThat(create(id)).isEqualTo(201);
+        String commodities = """
+            [{
+              "commodityCode":"03024400","description":"Mackerel",
+              "species":[
+                {"speciesCode":"MAC","commonName":"Atlantic mackerel","scientificName":"Scomber scombrus",
+                 "netWeightKg":12.5,"netFisheryProductWeightKg":10.25},
+                {"speciesCode":"MAS","commonName":"Chub mackerel","scientificName":"Scomber japonicus",
+                 "netWeightKg":2.25}
+              ],
+              "totalNetWeightKg":14.75,"totalNetFisheryProductWeightKg":10.25
+            }]
+            """;
+
+        String patched = mockMvc.perform(patch("/notifications/{id}", id).contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"organisationId":"represented-importer","notification":{"commodities":%s}}
+                    """.formatted(commodities)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.notification.transport.mode").value("VESSEL"))
+            .andReturn().getResponse().getContentAsString();
+        assertAggregate(patched);
+
+        String read = mockMvc.perform(get("/notifications/{id}", id)).andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        assertAggregate(read);
+
+        var mapper = new ObjectMapper();
+        var persisted = mapper.readTree(read);
+        assertThat(persisted.at("/notification/commodities")).isEqualTo(mapper.readTree(commodities));
+        assertThat(persisted).isEqualTo(mapper.readTree(patched));
     }
 
     @Test
@@ -429,7 +466,7 @@ class NotificationIT {
         assertThat(stored.get("updatedAt")).isInstanceOf(Date.class);
         assertThat(output.toString()).contains(traceId).contains("Created draft notification");
 
-        Notification duplicate = repository.findById(id).orElseThrow();
+        NotificationAggregate duplicate = repository.findById(id).orElseThrow();
         duplicate.setId(UUID.randomUUID().toString());
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> repository.insert(duplicate))
             .isInstanceOf(DuplicateKeyException.class);

@@ -7,6 +7,7 @@ import java.util.Base64;
 import javax.net.ssl.SSLContext;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+
 import uk.gov.defra.trade.imports.fish.be.configuration.tls.CertificateLoader;
 
 /**
