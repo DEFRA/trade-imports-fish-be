@@ -2,8 +2,8 @@
 
 [`GlobalExceptionHandler`](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/java/uk/gov/defra/trade/imports/fish/be/exceptions/GlobalExceptionHandler.java) is Spring REST controller advice. The errors it handles use `application/problem+json`. Errors left to Spring, such as a missing route, may have a different format.
 
-| Status | Type suffix        | When returned                                                                                                                   | Response detail                                                           |
-| ------ | ------------------ | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| Status |    Type suffix     |                                                          When returned                                                          |                              Response detail                              |
+|--------|--------------------|---------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------|
 | `400`  | `validation-error` | A parsed body fails Bean Validation                                                                                             | Validation summary and an `errors` map by field                           |
 | `400`  | `validation-error` | The body is unreadable, a required header is missing, or an identifier cannot be bound                                          | Generic guidance about the body, identifiers and headers; no `errors` map |
 | `404`  | `not-found`        | A valid ID does not match a notification                                                                                        | `Notification not found with id: ...`                                     |

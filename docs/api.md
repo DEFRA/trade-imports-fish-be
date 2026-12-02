@@ -8,8 +8,8 @@ The controller does not authenticate callers or check organisation membership. O
 
 ## Routes
 
-| Method and path           | Success                                         | Input and domain errors                                                                    |
-| ------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------ |
+|      Method and path      |                     Success                     |                                  Input and domain errors                                   |
+|---------------------------|-------------------------------------------------|--------------------------------------------------------------------------------------------|
 | `POST /notifications`     | `201 Created` on first save, `200 OK` on replay | `400` invalid request, `409` conflicting reuse of the key                                  |
 | `GET /notifications/{id}` | `200 OK` with the current notification          | `400` invalid ID, `404` notification not found                                             |
 | `PUT /notifications/{id}` | `200 OK` with the updated notification          | `400` invalid request, `404` notification not found, `409` organisation or status mismatch |
@@ -20,8 +20,8 @@ POST requires the `Idempotency-Key` header. The key and the `{id}` path paramete
 
 POST and PUT both require exactly these fields:
 
-| Field             | Accepted values                                                           |
-| ----------------- | ------------------------------------------------------------------------- |
+|       Field       |                              Accepted values                              |
+|-------------------|---------------------------------------------------------------------------|
 | `organisationId`  | A non-blank JSON string. Numbers and booleans are not coerced to strings. |
 | `transportMethod` | `ship-or-vessel`, `air-freight` or `road-vehicle`                         |
 

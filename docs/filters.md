@@ -4,8 +4,8 @@
 
 [`RequestTracingFilter`](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/java/uk/gov/defra/trade/imports/fish/be/filter/RequestTracingFilter.java) is a servlet filter registered at `Ordered.HIGHEST_PRECEDENCE`. It populates the logging MDC (Mapped Diagnostic Context) before passing the HTTP request down the filter chain.
 
-| MDC field                   | Value                                                                                             |
-| --------------------------- | ------------------------------------------------------------------------------------------------- |
+|          MDC field          |                                               Value                                               |
+|-----------------------------|---------------------------------------------------------------------------------------------------|
 | `trace.id`                  | Nonblank value of the tracing header, configured by `TRACING_HEADER` (default `x-cdp-request-id`) |
 | `http.request.method`       | HTTP method                                                                                       |
 | `url.full`                  | Request URL without its query string                                                              |

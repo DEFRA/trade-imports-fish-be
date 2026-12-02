@@ -6,8 +6,8 @@ Trade Imports Fish Backend is a Spring Boot 3.5.5 service built with Java 25 and
 
 [`Application.java`](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/java/uk/gov/defra/trade/imports/fish/be/Application.java) starts Spring Boot and provides a UTC clock. The application code is under `src/main/java/uk/gov/defra/trade/imports/fish/be/`.
 
-| Package                    | Responsibility                                                                       |
-| -------------------------- | ------------------------------------------------------------------------------------ |
+|          Package           |                                    Responsibility                                    |
+|----------------------------|--------------------------------------------------------------------------------------|
 | `controller`               | [Notification routes and request DTOs](api.md)                                       |
 | `service`                  | [Draft lifecycle and reference allocation](services.md), and EMF publisher           |
 | `domain`                   | Notification model and MongoDB repository                                            |

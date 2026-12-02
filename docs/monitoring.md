@@ -4,8 +4,8 @@
 
 Actuator uses `/` as its base path. The default configuration exposes these routes without application-level authentication:
 
-| Endpoint                | Purpose                                         |
-| ----------------------- | ----------------------------------------------- |
+|        Endpoint         |                     Purpose                     |
+|-------------------------|-------------------------------------------------|
 | `GET /health`           | Overall application health                      |
 | `GET /info`             | `app.name`, `app.version` and `app.environment` |
 | `GET /metrics`          | Names of registered Micrometer meters           |
@@ -36,8 +36,8 @@ Example event (selected fields):
 
 `management.metrics.enable.*` is a deny-by-default allowlist. It enables the following meters in [`application.yml`](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/resources/application.yml):
 
-| Meter or group                                              | What it measures                                                 |
-| ----------------------------------------------------------- | ---------------------------------------------------------------- |
+|                       Meter or group                        |                         What it measures                         |
+|-------------------------------------------------------------|------------------------------------------------------------------|
 | `notification_created`                                      | Successful inserts, excluding idempotent replays                 |
 | `notification_updated`                                      | Successful updates, including writes of the same transport value |
 | `controller.createNotification.time`                        | POST handler timing                                              |

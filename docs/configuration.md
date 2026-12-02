@@ -4,8 +4,8 @@ The main configuration is in [`application.yml`](https://github.com/DEFRA/trade-
 
 ## Server
 
-| Property                                      | Environment variable | Default                 |
-| --------------------------------------------- | -------------------- | ----------------------- |
+|                   Property                    | Environment variable |         Default         |
+|-----------------------------------------------|----------------------|-------------------------|
 | `server.port`                                 | `PORT`               | `8085`                  |
 | `server.shutdown`                             |                      | `graceful`              |
 | `spring.lifecycle.timeout-per-shutdown-phase` |                      | `30s`                   |
@@ -13,8 +13,8 @@ The main configuration is in [`application.yml`](https://github.com/DEFRA/trade-
 
 ## MongoDB
 
-| Property                                                          | Environment variable          | Default                      |
-| ----------------------------------------------------------------- | ----------------------------- | ---------------------------- |
+|                             Property                              |     Environment variable      |           Default            |
+|-------------------------------------------------------------------|-------------------------------|------------------------------|
 | `spring.data.mongodb.uri`                                         | `MONGO_URI`                   | `mongodb://localhost:27017/` |
 | `spring.data.mongodb.database`                                    | `MONGO_DATABASE`              | `trade-imports-fish-be`      |
 | `spring.data.mongodb.auto-index-creation`                         |                               | `true`                       |
@@ -30,8 +30,8 @@ The main configuration is in [`application.yml`](https://github.com/DEFRA/trade-
 
 ## CDP and AWS
 
-| Property                  | Environment variable     | Default                 | Purpose                                                                                          |
-| ------------------------- | ------------------------ | ----------------------- | ------------------------------------------------------------------------------------------------ |
+|         Property          |   Environment variable   |         Default         |                                             Purpose                                              |
+|---------------------------|--------------------------|-------------------------|--------------------------------------------------------------------------------------------------|
 | `cdp.certificate`         | `TRUSTSTORE_CDP_ROOT_CA` | Empty                   | Base64-encoded X.509 root certificate added to the JVM trust roots in the custom SSL context     |
 | `cdp.service-version`     | `SERVICE_VERSION`        | `0.0.0-local`           | Service version in logs and `/info`                                                              |
 | `cdp.tracing.header-name` | `TRACING_HEADER`         | `x-cdp-request-id`      | Trace correlation header                                                                         |
@@ -45,8 +45,8 @@ The STS client uses the AWS SDK's `DefaultCredentialsProvider` chain. The draft 
 
 ## Logging
 
-| Property                                           | Environment variable                    | Default |
-| -------------------------------------------------- | --------------------------------------- | ------- |
+|                      Property                      |          Environment variable           | Default |
+|----------------------------------------------------|-----------------------------------------|---------|
 | `logging.level.root`                               | `LOG_LEVEL`                             | `info`  |
 | `logging.level.uk.gov.defra.trade.imports.fish.be` | `LOG_LEVEL`                             | `DEBUG` |
 | `logging.level.org.springframework`                | `LOGGING_LEVEL_ORG_SPRINGFRAMEWORK`     | `INFO`  |
@@ -57,8 +57,8 @@ The default MongoDB property targets the `org.mongodb` parent logger. Logback se
 
 ## Actuator and service info
 
-| Property                                    | Environment variable | Default                     | Purpose                                               |
-| ------------------------------------------- | -------------------- | --------------------------- | ----------------------------------------------------- |
+|                  Property                   | Environment variable |           Default           |                        Purpose                        |
+|---------------------------------------------|----------------------|-----------------------------|-------------------------------------------------------|
 | `management.endpoints.web.base-path`        |                      | `/`                         | Base path for exposed endpoints                       |
 | `management.endpoints.web.exposure.include` |                      | `health,metrics,info,cache` | Web exposure list; no `cache` endpoint is implemented |
 | `management.endpoint.health.show-details`   |                      | `never`                     | Suppresses health details                             |

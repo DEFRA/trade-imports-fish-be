@@ -161,15 +161,6 @@ If not installed, install via pip:
 pip install mkdocs mkdocs-material
 ```
 
-**Node.js & npm** (for Prettier):
-
-```bash
-node --version
-npm --version
-```
-
-If not installed, see [nodejs.org](https://nodejs.org/en/download/) for installation instructions.
-
 #### Building Documentation
 
 Build the documentation site:
@@ -179,6 +170,17 @@ mkdocs build
 ```
 
 This generates a static HTML site in the `_site/` directory.
+
+#### Formatting Documentation
+
+From the repository root, use Maven to check or format the Markdown under `docs/`:
+
+```bash
+mvn spotless:check
+mvn spotless:apply
+```
+
+Spotless uses the Java-based Flexmark formatter. Node.js and npm are not required for formatting.
 
 #### Viewing Documentation Locally
 
@@ -211,7 +213,7 @@ Before making your first commit, follow the [Git Pre-commit Hook](#git-pre-commi
 
 ### Git Pre-commit Hook
 
-This repository includes a Git pre-commit hook that automatically updates documentation when you commit changes. The hook requires the Copilot CLI and GitHub authentication.
+This repository includes a Git pre-commit hook that automatically updates documentation when you commit changes. The hook requires the Copilot CLI, GitHub authentication, Maven, and MkDocs.
 
 #### Prerequisites
 
@@ -221,10 +223,16 @@ This repository includes a Git pre-commit hook that automatically updates docume
    copilot --version
    ```
 
-   If not installed, install it:
+   If not installed, install it with npm (requires Node.js 22 or later):
 
    ```bash
    npm install -g @github/copilot
+   ```
+
+   On macOS, you can use Homebrew instead:
+
+   ```bash
+   brew install --cask copilot-cli
    ```
 
    Then verify installation:
@@ -245,27 +253,19 @@ This repository includes a Git pre-commit hook that automatically updates docume
 
 #### Setup Steps
 
-1. **Install the repository's local development dependencies** (requires Node.js and npm):
-
-   ```bash
-   npm ci
-   ```
-
-   This installs the pinned Prettier version used by the hook.
-
-2. **Make the pre-commit hook executable:**
+1. **Make the pre-commit hook executable:**
 
    ```bash
    chmod +x .githooks/pre-commit
    ```
 
-3. **Configure Git to use the .githooks directory:**
+2. **Configure Git to use the .githooks directory:**
 
    ```bash
    git config core.hooksPath .githooks
    ```
 
-4. **Set the GitHub authentication token** — choose one of these environment variables:
+3. **Set the GitHub authentication token** — choose one of these environment variables:
 
    ```bash
    export COPILOT_GITHUB_TOKEN="ghp_xxxxxxxxxxxxxxxxxxxx"
@@ -282,7 +282,7 @@ This repository includes a Git pre-commit hook that automatically updates docume
    source ~/.zshrc
    ```
 
-5. **Verify setup** — make a small change to a non-documentation file and run:
+4. **Verify setup** — make a small change to a non-documentation file and run:
 
    ```bash
    git add your-changes

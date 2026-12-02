@@ -9,7 +9,6 @@ NON_DOC_CHANGES=$(git diff --cached --name-only --diff-filter=ACMRD -- . \
   ':(exclude)docs/**' \
   ':(exclude).githooks/**' \
   ':(exclude)scripts/update-docs.sh' \
-  ':(exclude)package-lock.json' \
   ':(exclude).github/skills/create-update-mkdocs-backend/**' || true)
 if [ -z "$NON_DOC_CHANGES" ]; then
   echo "update-docs: no staged non-documentation changes, skipping"
@@ -51,7 +50,7 @@ COPILOT_HOME="$PERMISSIONS_DIR" copilot -p "$PROMPT" -s \
   --deny-tool='shell'
 
 if [ -n "$(git status --porcelain -- docs)" ]; then
-  npx prettier --write docs >/dev/null
+  mvn -B -q spotless:apply
   git add docs
   echo "update-docs: docs/ updated and staged"
 else
