@@ -11,7 +11,7 @@ This document records the backend-only design agreed on 23 November 2026 and imp
 - The existing `creationTransportMethod` is persisted but hidden from JSON. A creation replay after an update reconstructs the original response; a read returns current state.
 - The aggregate and submitted schemas are present, but no runtime code reads them. The Java status enum currently contains only `DRAFT`; schema-defined submission/deletion states are not implemented.
 - The accessible frontend was inspected at commit `56cd39d`, on `feature/FISB-73-consignment-details`. Its client validates flat responses; its session service recovers a committed creation whose response was lost using GET before save. It was not modified.
-- No glossary or ADR directory existed on the inspected backend branch. The accompanying [glossary](../GLOSSARY.md) and [ADRs](adr/) establish the agreed terminology and architectural decisions.
+- No glossary or ADR directory existed on the inspected backend branch. The accompanying [glossary](https://github.com/DEFRA/trade-imports-fish-be/blob/main/GLOSSARY.md), [canonical notification contract ADR](adr/0001-canonical-notification-contract.md), and [idempotent creation replay ADR](adr/0002-idempotent-creation-replay.md) establish the agreed terminology and architectural decisions.
 
 ## Agreed scope
 
@@ -38,12 +38,12 @@ Schema-defined optional fields may be retained and returned without making them 
 
 ## HTTP contract
 
-| Operation | Endpoint | Success | Expected request/domain errors |
-| --- | --- | --- | --- |
-| First save | `POST /notifications` | `201 Created` | `400` invalid request; `409` creation-key conflict |
-| Identical creation replay | `POST /notifications` | `200 OK` | `400` invalid request; `409` creation-key conflict |
-| Read | `GET /notifications/{id}` | `200 OK` | `400` invalid UUID; `404` missing notification |
-| Save transport mode and/or arrival | `PATCH /notifications/{id}` | `200 OK` | `400` invalid request; `404` missing notification; `409` ownership/state conflict |
+|             Operation              |          Endpoint           |    Success    |                          Expected request/domain errors                           |
+|------------------------------------|-----------------------------|---------------|-----------------------------------------------------------------------------------|
+| First save                         | `POST /notifications`       | `201 Created` | `400` invalid request; `409` creation-key conflict                                |
+| Identical creation replay          | `POST /notifications`       | `200 OK`      | `400` invalid request; `409` creation-key conflict                                |
+| Read                               | `GET /notifications/{id}`   | `200 OK`      | `400` invalid UUID; `404` missing notification                                    |
+| Save transport mode and/or arrival | `PATCH /notifications/{id}` | `200 OK`      | `400` invalid request; `404` missing notification; `409` ownership/state conflict |
 
 POST requires the existing canonical journey UUID in `Idempotency-Key`. That UUID becomes the notification ID. POST success, including replay, retains `Location: /notifications/{id}`.
 
@@ -144,7 +144,7 @@ Repeating the original POST returns `200 OK`, the same Location and the **first-
 
 ## Persistence and mapping
 
-The [aggregate schema](../src/main/resources/schemas/fis-notification-aggregate.schema.json) describes canonical JSON. It is not a literal BSON collection schema:
+The [aggregate schema](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/resources/schemas/fis-notification-aggregate.schema.json) describes canonical JSON. It is not a literal BSON collection schema:
 
 - MongoDB retains the journey UUID as string `_id`; canonical JSON exposes `id`.
 - Persisted timestamps remain BSON dates; API timestamps are UTC strings.
@@ -170,7 +170,7 @@ Reconstruct replay JSON from that original request, immutable ID/reference/creat
 - A mode change does not clear vessel names, IMO numbers, flight numbers, registrations, container numbers or transport-document references, even if some become irrelevant. The aggregate schema permits their coexistence. Reconciliation is deferred.
 - The supplied organisation ID is not a new authenticated authorisation mechanism. Preserve the existing assertion/guard without broadening this ticket.
 
-Draft validity is distinct from submission readiness. The [submitted schema](../src/main/resources/schemas/fis-notification-submitted.schema.json) must not be used to reject these transport-only drafts. Request validation can require mode even though the aggregate schema allows an incomplete draft without it.
+Draft validity is distinct from submission readiness. The [submitted schema](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/resources/schemas/fis-notification-submitted.schema.json) must not be used to reject these transport-only drafts. Request validation can require mode even though the aggregate schema allows an incomplete draft without it.
 
 Legacy flat records have no compatibility reader or migration in this scope. Use the existing isolated test setup with fresh test data. This does not authorise deletion, silent recreation, identity replacement or a claim that historical flat records are supported by the new contract. Any action on an existing shared dataset requires separate approval.
 
@@ -191,11 +191,11 @@ Legacy flat records have no compatibility reader or migration in this scope. Use
 
 ### Agreed seams
 
-| Seam | Existing test location | Catches | Does not prove |
-| --- | --- | --- | --- |
-| HTTP controller contract | `NotificationControllerTest` | Binding, strict nested validation, verbs/statuses, response projection and problem details | Real persistence behavior |
-| HTTP journey with MongoDB | `NotificationIT` | End-to-end backend create/read/patch/replay/recovery and omitted-field preservation | Frontend presentation/integration |
-| MongoDB mapping boundary | Mapping cases in `NotificationIT` using actual Spring Data/MongoDB operations | Persisted/reloaded identity, BSON dates and private replay metadata | UI behavior or business outcomes by itself |
+|           Seam            |                            Existing test location                             |                                          Catches                                           |               Does not prove               |
+|---------------------------|-------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------|--------------------------------------------|
+| HTTP controller contract  | `NotificationControllerTest`                                                  | Binding, strict nested validation, verbs/statuses, response projection and problem details | Real persistence behavior                  |
+| HTTP journey with MongoDB | `NotificationIT`                                                              | End-to-end backend create/read/patch/replay/recovery and omitted-field preservation        | Frontend presentation/integration          |
+| MongoDB mapping boundary  | Mapping cases in `NotificationIT` using actual Spring Data/MongoDB operations | Persisted/reloaded identity, BSON dates and private replay metadata                        | UI behavior or business outcomes by itself |
 
 Use the existing test files and isolated MongoDB setup. Storage assertions belong explicitly to the mapping seam; journey assertions use HTTP responses and GET rather than inspecting internal update commands. Keep directly dependent service tests consistent, without adding more tests of internal collaborator calls.
 
@@ -228,7 +228,7 @@ The full `mvn clean verify` quality gate passed under the repository's Corretto 
 
 ## Arrival details
 
-FISB-73 extends `PATCH /notifications/{id}` to save the [arrival](../GLOSSARY.md): the port of entry and expected arrival. It follows the transport contract above unless stated here.
+FISB-73 extends `PATCH /notifications/{id}` to save the [arrival](https://github.com/DEFRA/trade-imports-fish-be/blob/main/GLOSSARY.md): the port of entry and expected arrival. It follows the transport contract above unless stated here.
 
 ### Request
 

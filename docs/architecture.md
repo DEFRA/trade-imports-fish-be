@@ -56,6 +56,14 @@ The manual workflow runs `mvn -B -e clean verify` before publishing a prerelease
 
 ## Documentation site
 
+### Editing and formatting
+
+Run `mvn spotless:check` from the repository root to check Markdown under `docs/`, or `mvn spotless:apply` to format it. Spotless uses Flexmark on the JVM; formatting does not require Node.js or npm.
+
+The optional [pre-commit hook setup](https://github.com/DEFRA/trade-imports-fish-be/blob/main/README.md#git-pre-commit-hook) uses Copilot CLI to update documentation for eligible staged changes outside `docs/`. If the updater changes the docs, it formats and stages them. Documentation-only commits skip the updater, but the hook still runs a strict MkDocs build and the Maven unit tests.
+
+### Building and deploying
+
 The `Deploy documentation` workflow (`.github/workflows/build-docs.yml`) runs `mkdocs build --strict` using `mkdocs-material` 9.8.1 on Python 3.12. The configured output folder is `_site`.
 
 - Pull requests to `main` that change `docs/**` or `mkdocs.yml` run the build on `opened`, `reopened`, `edited` and `synchronize`.
