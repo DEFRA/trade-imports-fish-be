@@ -1,7 +1,5 @@
 package uk.gov.defra.trade.imports.fish.be;
 
-import static org.assertj.core.api.Assertions.assertThat;
-
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.networknt.schema.JsonSchema;
 import com.networknt.schema.JsonSchemaFactory;
@@ -9,6 +7,7 @@ import com.networknt.schema.SchemaLocation;
 import com.networknt.schema.SchemaValidatorsConfig;
 import com.networknt.schema.SpecVersion;
 import java.io.IOException;
+import static org.assertj.core.api.Assertions.assertThat;
 
 public final class NotificationSchemaAssertions {
     private static final ObjectMapper MAPPER = new ObjectMapper();

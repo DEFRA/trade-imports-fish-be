@@ -1,7 +1,5 @@
 package uk.gov.defra.trade.imports.fish.be.integration;
 
-import static org.testcontainers.utility.DockerImageName.parse;
-
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.AfterEach;
@@ -20,6 +18,7 @@ import org.testcontainers.containers.MockServerContainer;
 import org.testcontainers.containers.MongoDBContainer;
 import org.testcontainers.lifecycle.Startables;
 import org.testcontainers.utility.DockerImageName;
+import static org.testcontainers.utility.DockerImageName.parse;
 
 @Slf4j
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
