@@ -24,6 +24,11 @@ public record Notification(
         this(transport, null, null, null, null, null, null, null, null, null, null, null, null);
     }
 
+    public Notification withDeclaration(Map<String, Object> acceptedDeclaration) {
+        return new Notification(transport, arrival, landingType, countryOfExport, exportRegion,
+            ched, commodities, importer, agent, responsibleParty, exporter, documents, acceptedDeclaration);
+    }
+
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Transport(
         TransportMode mode,
