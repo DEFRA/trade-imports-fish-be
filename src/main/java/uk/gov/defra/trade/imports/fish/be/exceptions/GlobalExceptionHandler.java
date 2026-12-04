@@ -81,6 +81,20 @@ public class GlobalExceptionHandler {
     return problemDetail;
   }
 
+  @ExceptionHandler(SubmissionValidationException.class)
+  public ProblemDetail handleSubmissionValidation(SubmissionValidationException ex) {
+    String traceId = MDC.get(MDC_TRACE_ID);
+    log.warn("Notification submission validation failed (trace: {})", traceId);
+    ProblemDetail problem = ProblemDetail.forStatusAndDetail(ex.getStatus(), ex.getMessage());
+    problem.setType(URI.create("https://api.cdp.defra.cloud/problems/validation-error"));
+    problem.setTitle("Validation Error");
+    if (traceId != null) {
+      problem.setProperty("traceId", traceId);
+    }
+    problem.setProperty("errors", ex.getErrors());
+    return problem;
+  }
+
   /**
    * Handle not found errors (404 Not Found).
    */
