@@ -41,7 +41,6 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.testcontainers.containers.MongoDBContainer;
@@ -54,11 +53,6 @@ import uk.gov.defra.trade.imports.fish.be.domain.repository.NotificationReposito
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureMockMvc
 @ActiveProfiles("integration-test")
-@TestPropertySource(properties = {
-    "notification.submission.enabled=true",
-    "notification.submission.declaration-version=test-v1",
-    "notification.submission.statement-codes=TEST_ACCURATE,TEST_COMPLETE"
-})
 class NotificationIT {
     private static MongoDBContainer mongoContainer;
     @Autowired private MockMvc mockMvc;
@@ -121,6 +115,9 @@ class NotificationIT {
             .andExpect(jsonPath("$.status").value("SUBMITTED"))
             .andExpect(jsonPath("$.reference").value(draft.path("reference").asText()))
             .andExpect(jsonPath("$.notification.declaration.acceptedByUserId").value("test-signer"))
+            .andExpect(jsonPath("$.notification.declaration.optionVersion").value("v1"))
+            .andExpect(jsonPath("$.notification.declaration.statements.length()").value(1))
+            .andExpect(jsonPath("$.notification.declaration.statements[0].code").value("IMPORT_NOTIFICATION_DECLARATION"))
             .andExpect(jsonPath("$.notification.declaration.acceptedAt").value("2026-11-01T00:00:00Z"))
             .andExpect(jsonPath("$.submittedAt").value("2026-11-01T00:00:00Z"))
             .andReturn().getResponse().getContentAsString();
@@ -180,10 +177,10 @@ class NotificationIT {
             body.replace("\"accepted\":true", "\"accepted\":\"true\""),
             body.replace("\"concurrencyToken\":" + version, "\"concurrencyToken\":" + version + ".9"),
             body.replace("\"accepted\":true", "\"accepted\":false"),
-            body.replace(",{\"code\":\"TEST_COMPLETE\",\"accepted\":true}", ""),
-            body.replace("TEST_COMPLETE", "TEST_ACCURATE"),
-            body.replace("TEST_COMPLETE", "NOT_REQUIRED"),
-            body.replace("test-v1", "unknown-version")
+            body.replace("{\"code\":\"IMPORT_NOTIFICATION_DECLARATION\",\"accepted\":true}", ""),
+            body.replace("\"statements\":[", "\"statements\":[{\"code\":\"IMPORT_NOTIFICATION_DECLARATION\",\"accepted\":true},"),
+            body.replace("IMPORT_NOTIFICATION_DECLARATION", "NOT_REQUIRED"),
+            body.replace("\"v1\"", "\"unknown-version\"")
         };
         for (String invalid : invalidBodies) {
             mockMvc.perform(submit(id, version).content(invalid)).andExpect(status().isBadRequest());
@@ -813,8 +810,8 @@ class NotificationIT {
                   "acceptedByUserId":"test-signer",
                   "concurrencyToken":%d,
                   "declaration":{
-                    "optionVersion":"test-v1",
-                    "statements":[{"code":"TEST_ACCURATE","accepted":true},{"code":"TEST_COMPLETE","accepted":true}]
+                    "optionVersion":"v1",
+                    "statements":[{"code":"IMPORT_NOTIFICATION_DECLARATION","accepted":true}]
                   }
                 }
                 """.formatted(version);
