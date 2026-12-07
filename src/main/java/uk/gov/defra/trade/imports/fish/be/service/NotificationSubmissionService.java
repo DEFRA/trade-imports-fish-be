@@ -12,13 +12,9 @@ import java.time.Clock;
 import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.data.mongodb.core.FindAndModifyOptions;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
@@ -34,27 +30,19 @@ import uk.gov.defra.trade.imports.fish.be.exceptions.NotFoundException;
 import uk.gov.defra.trade.imports.fish.be.exceptions.SubmissionValidationException;
 
 @Service
-@ConditionalOnProperty(name = "notification.submission.enabled", havingValue = "true")
 public class NotificationSubmissionService {
+    private static final String DECLARATION_VERSION = "v1";
+    private static final String STATEMENT_CODE = "IMPORT_NOTIFICATION_DECLARATION";
+
     private final MongoTemplate mongoTemplate;
     private final ObjectMapper mapper;
     private final Clock clock;
-    private final String declarationVersion;
-    private final Set<String> statementCodes;
     private final JsonSchema submittedSchema;
 
-    public NotificationSubmissionService(MongoTemplate mongoTemplate, ObjectMapper mapper, Clock clock,
-        @Value("${notification.submission.declaration-version}") String declarationVersion,
-        @Value("${notification.submission.statement-codes:}") List<String> statementCodes) {
+    public NotificationSubmissionService(MongoTemplate mongoTemplate, ObjectMapper mapper, Clock clock) {
         this.mongoTemplate = mongoTemplate;
         this.mapper = mapper;
         this.clock = clock;
-        this.declarationVersion = declarationVersion;
-        this.statementCodes = Set.copyOf(statementCodes);
-        if (declarationVersion.isBlank() || statementCodes.isEmpty() || statementCodes.stream().anyMatch(String::isBlank)
-            || this.statementCodes.size() != statementCodes.size()) {
-            throw new IllegalArgumentException("Submission requires a declaration version and unique statement codes");
-        }
         this.submittedSchema = JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V202012)
             .getSchema(SchemaLocation.of("classpath:/schemas/fis-notification-submitted.schema.json"),
                 SchemaValidatorsConfig.builder().formatAssertionsEnabled(true).pathType(PathType.JSON_POINTER).build());
@@ -146,24 +134,16 @@ public class NotificationSubmissionService {
     }
 
     private void validateDeclaration(SubmitNotificationRequest.Declaration declaration) {
-        if (!declarationVersion.equals(declaration.optionVersion())) {
+        if (!DECLARATION_VERSION.equals(declaration.optionVersion())) {
             throw new SubmissionValidationException(HttpStatus.BAD_REQUEST,
                 Map.of("/declaration/optionVersion", "Declaration version is not approved"));
         }
-        Set<String> accepted = new HashSet<>();
-        for (var statement : declaration.statements()) {
-            if (!statement.accepted() || !accepted.add(statement.code())) {
-                throw invalidStatements();
-            }
+        var statements = declaration.statements();
+        if (statements.size() != 1 || !STATEMENT_CODE.equals(statements.getFirst().code())
+            || !statements.getFirst().accepted()) {
+            throw new SubmissionValidationException(HttpStatus.BAD_REQUEST,
+                Map.of("/declaration/statements", "Accept the declaration exactly once"));
         }
-        if (!statementCodes.equals(accepted)) {
-            throw invalidStatements();
-        }
-    }
-
-    private SubmissionValidationException invalidStatements() {
-        return new SubmissionValidationException(HttpStatus.BAD_REQUEST,
-            Map.of("/declaration/statements", "Accept each required declaration statement exactly once"));
     }
 
     private String errorPath(ValidationMessage failure) {

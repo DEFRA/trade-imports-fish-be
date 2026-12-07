@@ -27,12 +27,6 @@ spring:
   lifecycle:
     timeout-per-shutdown-phase: 30s
 
-notification:
-  submission:
-    enabled: ${NOTIFICATION_SUBMISSION_ENABLED:false}
-    declaration-version: ${NOTIFICATION_SUBMISSION_DECLARATION_VERSION:}
-    statement-codes: ${NOTIFICATION_SUBMISSION_STATEMENT_CODES:}
-
 # CDP platform configuration
 cdp:
   certificate: ${TRUSTSTORE_CDP_ROOT_CA:}

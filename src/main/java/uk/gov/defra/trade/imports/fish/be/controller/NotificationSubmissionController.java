@@ -6,7 +6,6 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -18,7 +17,6 @@ import uk.gov.defra.trade.imports.fish.be.service.NotificationSubmissionService;
 
 @RestController
 @RequiredArgsConstructor
-@ConditionalOnProperty(name = "notification.submission.enabled", havingValue = "true")
 public class NotificationSubmissionController {
     private final NotificationSubmissionService service;
 
