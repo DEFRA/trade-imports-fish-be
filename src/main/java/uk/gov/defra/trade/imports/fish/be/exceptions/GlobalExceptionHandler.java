@@ -1,20 +1,19 @@
 package uk.gov.defra.trade.imports.fish.be.exceptions;
 
+import java.net.URI;
+import java.util.HashMap;
+import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
-import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
-
-import java.net.URI;
-import java.util.HashMap;
-import java.util.Map;
 
 /**
  * Global exception handler for REST API error responses.
@@ -31,6 +30,7 @@ import java.util.Map;
 public class GlobalExceptionHandler {
 
   private static final String MDC_TRACE_ID = "trace.id";
+  private static final String TRACE_ID_PROPERTY = "traceId";
 
   @ExceptionHandler({
       HttpMessageNotReadableException.class,
@@ -45,7 +45,7 @@ public class GlobalExceptionHandler {
     problemDetail.setType(URI.create("https://api.cdp.defra.cloud/problems/validation-error"));
     problemDetail.setTitle("Validation Error");
     if (traceId != null) {
-      problemDetail.setProperty("traceId", traceId);
+      problemDetail.setProperty(TRACE_ID_PROPERTY, traceId);
     }
     return problemDetail;
   }
@@ -68,7 +68,7 @@ public class GlobalExceptionHandler {
 
     // Add trace ID for log correlation
     if (traceId != null) {
-      problemDetail.setProperty("traceId", traceId);
+      problemDetail.setProperty(TRACE_ID_PROPERTY, traceId);
     }
 
     // Add field-level validation errors
@@ -98,7 +98,7 @@ public class GlobalExceptionHandler {
     problemDetail.setTitle("Resource Not Found");
 
     if (traceId != null) {
-      problemDetail.setProperty("traceId", traceId);
+      problemDetail.setProperty(TRACE_ID_PROPERTY, traceId);
     }
 
     return problemDetail;
@@ -121,7 +121,7 @@ public class GlobalExceptionHandler {
     problemDetail.setTitle("Resource Conflict");
 
     if (traceId != null) {
-      problemDetail.setProperty("traceId", traceId);
+      problemDetail.setProperty(TRACE_ID_PROPERTY, traceId);
     }
 
     return problemDetail;
@@ -152,7 +152,7 @@ public class GlobalExceptionHandler {
     problemDetail.setTitle("Internal Server Error");
 
     if (traceId != null) {
-      problemDetail.setProperty("traceId", traceId);
+      problemDetail.setProperty(TRACE_ID_PROPERTY, traceId);
     }
 
     return problemDetail;

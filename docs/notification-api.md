@@ -1,6 +1,6 @@
 # Notification draft API contract
 
-This document records the backend API contract for transport, arrival and country-of-export details. The POST/GET/PATCH contract is implemented; frontend integration and shared-environment deployment remain separate work.
+This document records the backend API contract for transport, arrival, country-of-export and commodity details. The POST/GET/PATCH contract is implemented; frontend integration and shared-environment deployment remain separate work.
 
 ## Investigated baseline
 
@@ -43,7 +43,7 @@ Schema-defined optional fields may be retained and returned without making them 
 | First save | `POST /notifications` | `201 Created` | `400` invalid request; `409` creation-key conflict |
 | Identical creation replay | `POST /notifications` | `200 OK` | `400` invalid request; `409` creation-key conflict |
 | Read | `GET /notifications/{id}` | `200 OK` | `400` invalid UUID; `404` missing notification |
-| Save transport mode, arrival and/or export details | `PATCH /notifications/{id}` | `200 OK` | `400` invalid request; `404` missing notification; `409` ownership/state conflict |
+| Save transport mode, arrival, export and/or commodity details | `PATCH /notifications/{id}` | `200 OK` | `400` invalid request; `404` missing notification; `409` ownership/state conflict |
 
 POST requires the existing canonical journey UUID in `Idempotency-Key`. That UUID becomes the notification ID. POST success, including replay, retains `Location: /notifications/{id}`.
 
@@ -368,3 +368,14 @@ FISB-74 extends `PATCH /notifications/{id}` with `notification.countryOfExport` 
 
 - `NotificationControllerTest`: malformed country and CHED values, missing country/reference, EU/CHED mismatch, explicit nulls and client-supplied `exportRegion`.
 - `NotificationIT`: rest-of-the-world save and GET, a combined arrival/export-details patch, aggregate-schema validation, and changing to an EU country while confirming the stored CHED is removed.
+
+## Commodity details
+
+FISB-75 extends `PATCH /notifications/{id}` with `notification.commodities`. Supplying a non-empty commodity list replaces the stored list; omitting it leaves the list unchanged.
+
+- Each commodity requires a code, description, at least one species and `totalNetWeightKg`. Each species requires a code, common name, scientific name and `netWeightKg`. The species field `netFisheryProductWeightKg` and the commodity field `totalNetFisheryProductWeightKg` are optional.
+- Weight values must be JSON numbers; quoted numeric strings are rejected.
+- All four weight fields must be finite when provided. Species weights must be positive; commodity totals must be non-negative and match the corresponding sum of declared species weights.
+- A value that overflows to infinity (for example, `1e309`) returns `400` with a nested field error before any data is saved.
+
+`NotificationControllerTest` covers overflow in all four fields. `NotificationIT` checks that PATCH and a subsequent GET return the same stored commodities, species and weights and that both responses conform to the canonical schema.
