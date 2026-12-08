@@ -16,3 +16,5 @@ The Trade Imports Fish Backend is a Spring Boot service that creates, reads and 
 - [Error Handling](error-handling.md) — ProblemDetail responses, status codes and log correlation
 - [Filters & Middleware](filters.md) — Inbound trace context, outbound trace propagation and health-request log suppression
 - [Monitoring & Observability](monitoring.md) — Actuator endpoints, ECS logging, Micrometer and EMF publisher behavior
+- [ADR 0001: Canonical notification JSON](adr/0001-canonical-notification-contract.md) — Canonical notification JSON and incremental draft updates
+- [ADR 0002: Idempotent creation replay](adr/0002-idempotent-creation-replay.md) — Retaining the original creation request outside notification content

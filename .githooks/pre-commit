@@ -6,6 +6,15 @@ sh scripts/update-docs.sh || exit $?
 # This is not possible in update-docs because it doesn't have bash access to run mkdocs build
 DOCS_BUILD_DIR=$(mktemp -d) || exit $?
 trap 'rm -rf "$DOCS_BUILD_DIR"' EXIT HUP INT TERM
-mkdocs build --strict --site-dir "$DOCS_BUILD_DIR" || exit $?
+if command -v mkdocs >/dev/null 2>&1; then
+  mkdocs build --strict --site-dir "$DOCS_BUILD_DIR" || exit $?
+elif python3 -m mkdocs --version >/dev/null 2>&1; then
+  python3 -m mkdocs build --strict --site-dir "$DOCS_BUILD_DIR" || exit $?
+elif python -m mkdocs --version >/dev/null 2>&1; then
+  python -m mkdocs build --strict --site-dir "$DOCS_BUILD_DIR" || exit $?
+else
+  echo "pre-commit: MkDocs is required; install it with 'python -m pip install mkdocs mkdocs-material'" >&2
+  exit 1
+fi
 
 mvn test

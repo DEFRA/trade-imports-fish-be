@@ -38,12 +38,12 @@ Schema-defined optional fields may be retained and returned without making them 
 
 ## HTTP contract
 
-| Operation | Endpoint | Success | Expected request/domain errors |
-| --- | --- | --- | --- |
-| First save | `POST /notifications` | `201 Created` | `400` invalid request; `409` creation-key conflict |
-| Identical creation replay | `POST /notifications` | `200 OK` | `400` invalid request; `409` creation-key conflict |
-| Read | `GET /notifications/{id}` | `200 OK` | `400` invalid UUID; `404` missing notification |
-| Save transport mode, arrival and/or export details | `PATCH /notifications/{id}` | `200 OK` | `400` invalid request; `404` missing notification; `409` ownership/state conflict |
+|                     Operation                      |          Endpoint           |    Success    |                          Expected request/domain errors                           |
+|----------------------------------------------------|-----------------------------|---------------|-----------------------------------------------------------------------------------|
+| First save                                         | `POST /notifications`       | `201 Created` | `400` invalid request; `409` creation-key conflict                                |
+| Identical creation replay                          | `POST /notifications`       | `200 OK`      | `400` invalid request; `409` creation-key conflict                                |
+| Read                                               | `GET /notifications/{id}`   | `200 OK`      | `400` invalid UUID; `404` missing notification                                    |
+| Save transport mode, arrival and/or export details | `PATCH /notifications/{id}` | `200 OK`      | `400` invalid request; `404` missing notification; `409` ownership/state conflict |
 
 POST requires the existing canonical journey UUID in `Idempotency-Key`. That UUID becomes the notification ID. POST success, including replay, retains `Location: /notifications/{id}`.
 
