@@ -146,7 +146,7 @@ public class NotificationSubmissionService {
         }
     }
 
-    private String errorPath(ValidationMessage failure) {
+    static String errorPath(ValidationMessage failure) {
         String path = failure.getInstanceLocation().toString();
         String property = failure.getProperty();
         if ("not".equals(failure.getType())) {
