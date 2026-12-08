@@ -49,6 +49,7 @@ import uk.gov.defra.trade.imports.fish.be.domain.Notification;
 import uk.gov.defra.trade.imports.fish.be.domain.NotificationAggregate;
 import uk.gov.defra.trade.imports.fish.be.domain.NotificationStatus;
 import uk.gov.defra.trade.imports.fish.be.domain.TransportMode;
+import uk.gov.defra.trade.imports.fish.be.exceptions.CommodityReferenceDataUnavailableException;
 import uk.gov.defra.trade.imports.fish.be.exceptions.ConflictException;
 import uk.gov.defra.trade.imports.fish.be.exceptions.GlobalExceptionHandler;
 import uk.gov.defra.trade.imports.fish.be.exceptions.NotFoundException;
@@ -463,6 +464,11 @@ class NotificationControllerTest {
             Arguments.of("""
                 [{"commodityCode":"03024400","description":"Mackerel",
                   "species":[{"speciesCode":"MAC","commonName":"Atlantic mackerel",
+                    "scientificName":"   ","netWeightKg":12.5}],"totalNetWeightKg":12.5}]
+                """, "notification.commodities[0].species[0].scientificName", "Species scientific name must not be blank"),
+            Arguments.of("""
+                [{"commodityCode":"03024400","description":"Mackerel",
+                  "species":[{"speciesCode":"MAC","commonName":"Atlantic mackerel",
                     "scientificName":"Scomber scombrus","netWeightKg":0}],
                   "totalNetWeightKg":12.5}]
                 """, "notification.commodities[0].species[0].netWeightKg", "Net weight must be greater than 0"),
@@ -563,6 +569,20 @@ class NotificationControllerTest {
         when(service.update(any(), any())).thenThrow(new ConflictException("Different organisation"));
         mvc.perform(patch("/notifications/{id}", id).contentType(MediaType.APPLICATION_JSON).content(validBody()))
             .andExpect(status().isConflict()).andExpect(jsonPath("$.title").value("Resource Conflict"));
+    }
+
+    @Test
+    void unavailableCommodityReferenceDataReturnsAServiceUnavailableProblem() throws Exception {
+        when(service.update(any(), any()))
+            .thenThrow(new CommodityReferenceDataUnavailableException("Reference endpoint failed"));
+        mvc.perform(patch("/notifications/{id}", id).contentType(MediaType.APPLICATION_JSON).content("""
+                {"organisationId":"importer","notification":{"commodities":[{
+                  "commodityCode":"03021400","description":"Atlantic salmon",
+                  "species":[{"speciesCode":"SAL","commonName":"Atlantic salmon","scientificName":"Salmo salar",
+                    "netWeightKg":456}],"totalNetWeightKg":456}]}}
+                """))
+            .andExpect(status().isServiceUnavailable())
+            .andExpect(jsonPath("$.detail").value("Commodity reference data is unavailable. Please try again later."));
     }
 
     private NotificationAggregate notification() {

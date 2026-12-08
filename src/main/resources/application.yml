@@ -102,6 +102,10 @@ management:
           requests:
             active: true
 
+reference-data:
+  api-url: ${REFERENCE_DATA_API_URL:}
+  commodities-path: ${COMMODITIES_PATH:}
+
 # Application info (exposed via /info endpoint)
 info:
   app:

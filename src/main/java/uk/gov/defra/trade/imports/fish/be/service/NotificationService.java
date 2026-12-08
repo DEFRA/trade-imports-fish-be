@@ -42,6 +42,7 @@ public class NotificationService {
     private final MongoTemplate mongoTemplate;
     private final MeterRegistry meterRegistry;
     private final Clock clock;
+    private final CommodityReferenceData commodityReferenceData;
 
     public record CreationResult(NotificationAggregate notification, boolean created) {}
 
@@ -110,6 +111,7 @@ public class NotificationService {
             }
         }
         if (fields.commodities() != null) {
+            commodityReferenceData.validateSelections(fields.commodities());
             List<Commodity> commodities = fields.commodities().stream()
                 .map(this::toCommodityDomain)
                 .toList();

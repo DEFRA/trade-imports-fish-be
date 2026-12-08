@@ -65,11 +65,13 @@ public class NotificationController {
             + "Country of export and CHED reference must be supplied together when a CHED is required; "
             + "exportRegion is derived by the server. Commodities list, if present, must contain at least one commodity; "
             + "Each commodity must have at least one species and all required fields completed. "
+            + "Codes must match reference data, with one entry per commodity and one per species within it. "
             + "Only DRAFT notifications can be updated.")
     @ApiResponse(responseCode = "200", description = "Draft updated")
     @ApiResponse(responseCode = "400", description = "Invalid input")
     @ApiResponse(responseCode = "404", description = "Notification not found")
     @ApiResponse(responseCode = "409", description = "Organisation or status conflict")
+    @ApiResponse(responseCode = "503", description = "Commodity reference data unavailable")
     @Timed("controller.updateNotification.time")
     public NotificationResponse update(@PathVariable UUID id, @Valid @RequestBody PatchNotificationRequest request) {
         return NotificationResponse.from(service.update(id, request));

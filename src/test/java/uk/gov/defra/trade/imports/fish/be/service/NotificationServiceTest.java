@@ -52,6 +52,7 @@ class NotificationServiceTest {
     @Mock private NotificationRepository repository;
     @Mock private ReferenceNumberGenerator generator;
     @Mock private MongoTemplate mongoTemplate;
+    @Mock private CommodityReferenceData commodityReferenceData;
     private NotificationService service;
     private SimpleMeterRegistry meterRegistry;
     private final UUID id = UUID.randomUUID();
@@ -64,7 +65,7 @@ class NotificationServiceTest {
     void setUp() {
         meterRegistry = new SimpleMeterRegistry();
         service = new NotificationService(repository, generator, mongoTemplate, meterRegistry,
-            Clock.fixed(NOW, ZoneOffset.UTC));
+            Clock.fixed(NOW, ZoneOffset.UTC), commodityReferenceData);
     }
 
     @AfterEach
@@ -257,7 +258,7 @@ class NotificationServiceTest {
     void creationTruncatesTimestampToMongoDbMillisecondPrecision() {
         Instant preciseTime = Instant.parse("2026-11-16T16:00:00.123456789Z");
         service = new NotificationService(repository, generator, mongoTemplate, meterRegistry,
-            Clock.fixed(preciseTime, ZoneOffset.UTC));
+            Clock.fixed(preciseTime, ZoneOffset.UTC), commodityReferenceData);
         when(generator.generate()).thenReturn("GBN-FIS-26-AXN04");
         when(repository.insert(any(NotificationAggregate.class))).thenAnswer(invocation -> invocation.getArgument(0));
         var result = service.create(id, request);

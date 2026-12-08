@@ -55,6 +55,19 @@ public class GlobalExceptionHandler {
    */
   @ExceptionHandler(MethodArgumentNotValidException.class)
   public ProblemDetail handleValidationException(MethodArgumentNotValidException ex) {
+    Map<String, String> errors = new HashMap<>();
+    for (FieldError error : ex.getBindingResult().getFieldErrors()) {
+      errors.put(error.getField(), error.getDefaultMessage());
+    }
+    return validationProblem(errors, ex);
+  }
+
+  @ExceptionHandler(InvalidCommoditySelectionException.class)
+  public ProblemDetail handleInvalidCommoditySelection(InvalidCommoditySelectionException ex) {
+    return validationProblem(Map.of(ex.field(), ex.getMessage()), ex);
+  }
+
+  private ProblemDetail validationProblem(Map<String, String> errors, Exception ex) {
     String traceId = MDC.get(MDC_TRACE_ID);
     log.warn("Validation error (trace: {}): {}", traceId, ex.getMessage());
 
@@ -71,13 +84,21 @@ public class GlobalExceptionHandler {
       problemDetail.setProperty(TRACE_ID_PROPERTY, traceId);
     }
 
-    // Add field-level validation errors
-    Map<String, String> errors = new HashMap<>();
-    for (FieldError error : ex.getBindingResult().getFieldErrors()) {
-      errors.put(error.getField(), error.getDefaultMessage());
-    }
     problemDetail.setProperty("errors", errors);
 
+    return problemDetail;
+  }
+
+  @ExceptionHandler(CommodityReferenceDataUnavailableException.class)
+  public ProblemDetail handleCommodityReferenceDataUnavailable(CommodityReferenceDataUnavailableException ex) {
+    String traceId = MDC.get(MDC_TRACE_ID);
+    log.error("Commodity reference data unavailable (trace: {})", traceId, ex);
+    ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE,
+        "Commodity reference data is unavailable. Please try again later.");
+    problemDetail.setType(URI.create("https://api.cdp.defra.cloud/problems/commodity-reference-data-unavailable"));
+    if (traceId != null) {
+      problemDetail.setProperty(TRACE_ID_PROPERTY, traceId);
+    }
     return problemDetail;
   }
 
