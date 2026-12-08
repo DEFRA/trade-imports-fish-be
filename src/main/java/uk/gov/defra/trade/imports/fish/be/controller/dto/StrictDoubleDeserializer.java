@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonToken;
 import com.fasterxml.jackson.databind.DeserializationContext;
 import com.fasterxml.jackson.databind.deser.std.StdScalarDeserializer;
+import com.fasterxml.jackson.databind.exc.MismatchedInputException;
 import java.io.IOException;
 
 public class StrictDoubleDeserializer extends StdScalarDeserializer<Double> {
@@ -17,6 +18,6 @@ public class StrictDoubleDeserializer extends StdScalarDeserializer<Double> {
         if (parser.hasToken(JsonToken.VALUE_NUMBER_INT) || parser.hasToken(JsonToken.VALUE_NUMBER_FLOAT)) {
             return parser.getDoubleValue();
         }
-        return (Double) context.handleUnexpectedToken(Double.class, parser);
+        throw MismatchedInputException.from(parser, Double.class, "Expected a JSON number");
     }
 }

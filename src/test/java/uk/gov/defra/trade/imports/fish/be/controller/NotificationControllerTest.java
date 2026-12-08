@@ -459,8 +459,16 @@ class NotificationControllerTest {
                 [{"commodityCode":"03024400","description":"Mackerel","species":[null],"totalNetWeightKg":12.5}]
                 """, "notification.commodities[0].species[0]", "Species is required"),
             Arguments.of("""
+                [{"commodityCode":"03024400","description":"Mackerel","totalNetWeightKg":12.5}]
+                """, "notification.commodities[0].species", "At least one species is required"),
+            Arguments.of("""
                 [{"commodityCode":"03024400","description":"Mackerel","species":[],"totalNetWeightKg":12.5}]
                 """, "notification.commodities[0].species", "At least one species is required"),
+            Arguments.of("""
+                [{"commodityCode":"03024400","description":"Mackerel",
+                  "species":[{"speciesCode":"MAC","commonName":"Atlantic mackerel",
+                    "scientificName":"Scomber scombrus","netWeightKg":12.5}]}]
+                """, "notification.commodities[0].totalNetWeightKg", "Total net weight is required"),
             Arguments.of("""
                 [{"commodityCode":"03024400","description":"Mackerel",
                   "species":[{"speciesCode":"MAC","commonName":"Atlantic mackerel",

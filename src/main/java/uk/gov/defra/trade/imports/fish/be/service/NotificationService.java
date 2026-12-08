@@ -133,11 +133,9 @@ public class NotificationService {
     }
 
     private Commodity toCommodityDomain(CommodityFields commodityFields) {
-        List<Species> species = commodityFields.species() != null
-            ? commodityFields.species().stream()
-                .map(this::toSpeciesDomain)
-                .toList()
-            : null; // Should never be null as at least one species is required
+        List<Species> species = commodityFields.species().stream()
+            .map(this::toSpeciesDomain)
+            .toList();
         return new Commodity(
             commodityFields.commodityCode(),
             commodityFields.description(),

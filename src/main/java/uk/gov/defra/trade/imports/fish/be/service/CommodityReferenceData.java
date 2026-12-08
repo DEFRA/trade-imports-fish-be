@@ -104,12 +104,13 @@ public class CommodityReferenceData {
             throw switch (error.getCause()) {
                 case RuntimeException cause -> cause;
                 case Error cause -> throw cause;
-                default -> new IllegalStateException("Unexpected error loading commodity reference data", error.getCause());
+                default -> new CommodityReferenceDataUnavailableException(
+                    "Could not read seeded commodity reference data", error.getCause());
             };
         }
     }
 
-    private Map<String, Set<String>> loadCommodities() {
+    private Map<String, Set<String>> loadCommodities() throws IOException {
         try {
             return client.get().uri(endpoint()).exchange((request, response) -> {
                 if (!response.getStatusCode().is2xxSuccessful()) {
@@ -125,9 +126,6 @@ public class CommodityReferenceData {
             log.warn("Using seeded commodity reference data", error);
             try (var input = SEED.getInputStream()) {
                 return readCommodities(input);
-            } catch (IOException errorReadingSeed) {
-                throw new CommodityReferenceDataUnavailableException(
-                    "Could not read seeded commodity reference data", errorReadingSeed);
             }
         }
     }
@@ -155,7 +153,7 @@ public class CommodityReferenceData {
 
     private Map<String, Set<String>> readCommodities(InputStream input) throws IOException {
         JsonNode data = reader.readTree(input);
-        if (data == null || !data.isArray() || data.isEmpty()) {
+        if (!data.isArray() || data.isEmpty()) {
             throw new CommodityReferenceDataUnavailableException("Invalid commodity reference data");
         }
         Map<String, Set<String>> commodities = new HashMap<>();
