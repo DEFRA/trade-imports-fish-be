@@ -5,6 +5,7 @@ import com.fasterxml.jackson.core.JsonToken;
 import com.fasterxml.jackson.databind.DeserializationContext;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import com.fasterxml.jackson.databind.deser.std.StdScalarDeserializer;
+import com.fasterxml.jackson.databind.exc.MismatchedInputException;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
@@ -39,7 +40,7 @@ public record SubmitNotificationRequest(
             if (parser.hasToken(JsonToken.VALUE_NUMBER_INT)) {
                 return parser.getIntValue();
             }
-            return (Integer) context.handleUnexpectedToken(Integer.class, parser);
+            throw MismatchedInputException.from(parser, Integer.class, "Expected a JSON integer");
         }
     }
 
@@ -53,7 +54,7 @@ public record SubmitNotificationRequest(
             if (parser.hasToken(JsonToken.VALUE_TRUE) || parser.hasToken(JsonToken.VALUE_FALSE)) {
                 return parser.getBooleanValue();
             }
-            return (Boolean) context.handleUnexpectedToken(Boolean.class, parser);
+            throw MismatchedInputException.from(parser, Boolean.class, "Expected a JSON boolean");
         }
     }
 }
