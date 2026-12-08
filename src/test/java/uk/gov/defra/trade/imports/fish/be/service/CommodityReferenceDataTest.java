@@ -33,6 +33,8 @@ import org.springframework.web.client.RestClient;
 
 import uk.gov.defra.trade.imports.fish.be.controller.dto.CommodityFields;
 import uk.gov.defra.trade.imports.fish.be.controller.dto.SpeciesFields;
+import uk.gov.defra.trade.imports.fish.be.domain.Commodity;
+import uk.gov.defra.trade.imports.fish.be.domain.Species;
 import uk.gov.defra.trade.imports.fish.be.exceptions.CommodityReferenceDataUnavailableException;
 import uk.gov.defra.trade.imports.fish.be.exceptions.InvalidCommoditySelectionException;
 
@@ -54,11 +56,13 @@ class CommodityReferenceDataTest {
         var unknownCommodity = salmon("03021400", "SAL");
         var unknownSpecies = salmon("12345678", "COD");
 
-        data.validateSelections(salmon("12345678", "\u00a0sal "));
-        data.validateSelections(salmon("12345678", "SAL"));
-        assertThatThrownBy(() -> data.validateSelections(unknownCommodity))
+        assertThat(data.resolveSelections(salmon(" 12345678 ", "\u00a0sal "))).containsExactly(
+            new Commodity(" 12345678 ", "Salmon",
+                List.of(new Species("\u00a0sal ", "Atlantic salmon", null, 456.0, null)), 456.0, null));
+        data.resolveSelections(salmon("12345678", "SAL"));
+        assertThatThrownBy(() -> data.resolveSelections(unknownCommodity))
             .isInstanceOf(InvalidCommoditySelectionException.class).hasMessage("Unknown commodity code");
-        assertThatThrownBy(() -> data.validateSelections(unknownSpecies))
+        assertThatThrownBy(() -> data.resolveSelections(unknownSpecies))
             .isInstanceOfSatisfying(InvalidCommoditySelectionException.class, error -> {
                 assertThat(error).hasMessage("Species is not listed for commodity");
                 assertThat(error.field()).isEqualTo("notification.commodities[0].species[0].speciesCode");
@@ -72,7 +76,7 @@ class CommodityReferenceDataTest {
         List<CommodityFields> selections, String field, String reason) {
         var data = referenceData("prod");
 
-        assertThatThrownBy(() -> data.validateSelections(selections))
+        assertThatThrownBy(() -> data.resolveSelections(selections))
             .isInstanceOfSatisfying(InvalidCommoditySelectionException.class, error -> {
                 assertThat(error).hasMessage(reason);
                 assertThat(error.field()).isEqualTo(field);
@@ -84,7 +88,7 @@ class CommodityReferenceDataTest {
         var commodity = salmon("12345678", "SAL").getFirst();
         var duplicateCommodity = salmon(" 12345678 ", "SAL").getFirst();
         var duplicateSpecies = salmon("12345678", " sal ").getFirst().species().getFirst();
-        var commodityWithDuplicateSpecies = new CommodityFields("12345678", "Salmon",
+        var commodityWithDuplicateSpecies = new CommodityFields("12345678",
             List.of(commodity.species().getFirst(), duplicateSpecies), 912.0, null);
         return Stream.of(
             Arguments.of(List.of(commodity, duplicateCommodity), "notification.commodities[1].commodityCode",
@@ -100,8 +104,10 @@ class CommodityReferenceDataTest {
         server.expect(requestTo(BASE_URL + PATH)).andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
         var data = referenceData(environment);
 
-        data.validateSelections(salmon("03021400", "SAL"));
-        data.validateSelections(salmon("03021400", "SAL"));
+        var commodity = data.resolveSelections(salmon("03021400", "SAL")).getFirst();
+        assertThat(commodity.description()).startsWith("Fresh or chilled Atlantic salmon");
+        assertThat(commodity.species()).containsExactly(new Species("SAL", "Atlantic salmon", "Salmo salar", 456.0, null));
+        data.resolveSelections(salmon("03021400", "SAL"));
         server.verify();
     }
 
@@ -117,10 +123,10 @@ class CommodityReferenceDataTest {
         var data = referenceData(environment);
         var selection = salmon("03021400", "SAL");
 
-        assertThatThrownBy(() -> data.validateSelections(selection))
+        assertThatThrownBy(() -> data.resolveSelections(selection))
             .isInstanceOf(CommodityReferenceDataUnavailableException.class)
             .hasRootCauseMessage("Ambiguous species reference data");
-        data.validateSelections(salmon("12345678", "SAL"));
+        data.resolveSelections(salmon("12345678", "SAL"));
         server.verify();
     }
 
@@ -137,10 +143,10 @@ class CommodityReferenceDataTest {
         var data = new CommodityReferenceData(builder.build(), mapper, BASE_URL, PATH, "local");
         var selection = salmon("12345678", "SAL");
 
-        assertThatThrownBy(() -> data.validateSelections(selection))
+        assertThatThrownBy(() -> data.resolveSelections(selection))
             .isInstanceOf(CommodityReferenceDataUnavailableException.class)
             .hasMessage("Could not read seeded commodity reference data").hasCause(readError);
-        data.validateSelections(selection);
+        data.resolveSelections(selection);
         server.verify();
     }
 
@@ -154,8 +160,8 @@ class CommodityReferenceDataTest {
         var data = referenceData("local");
         var selection = salmon("12345678", "SAL");
 
-        assertThatThrownBy(() -> data.validateSelections(selection)).isSameAs(failure);
-        data.validateSelections(selection);
+        assertThatThrownBy(() -> data.resolveSelections(selection)).isSameAs(failure);
+        data.resolveSelections(selection);
         server.verify();
     }
 
@@ -172,11 +178,11 @@ class CommodityReferenceDataTest {
         var selection = salmon("12345678", "SAL");
 
         try (var executor = Executors.newSingleThreadExecutor()) {
-            var loading = executor.submit(() -> data.validateSelections(selection));
+            var loading = executor.submit(() -> data.resolveSelections(selection));
             try {
                 assertThat(requestStarted.await(5, SECONDS)).isTrue();
                 Thread.currentThread().interrupt();
-                assertThatThrownBy(() -> data.validateSelections(selection))
+                assertThatThrownBy(() -> data.resolveSelections(selection))
                     .isInstanceOf(CommodityReferenceDataUnavailableException.class)
                     .hasMessage("Interrupted waiting for commodity reference data")
                     .hasCauseInstanceOf(InterruptedException.class);
@@ -187,7 +193,7 @@ class CommodityReferenceDataTest {
             }
             loading.get(5, SECONDS);
         }
-        data.validateSelections(selection);
+        data.resolveSelections(selection);
         server.verify();
     }
 
@@ -203,7 +209,7 @@ class CommodityReferenceDataTest {
         var data = new CommodityReferenceData(builder.build(), new ObjectMapper(), apiUrl, path, "prod");
         var selection = salmon("12345678", "SAL");
 
-        assertThatThrownBy(() -> data.validateSelections(selection))
+        assertThatThrownBy(() -> data.resolveSelections(selection))
             .isInstanceOf(CommodityReferenceDataUnavailableException.class)
             .hasRootCauseMessage(reason);
     }
@@ -227,7 +233,7 @@ class CommodityReferenceDataTest {
         var data = referenceData("prod");
         var selection = salmon("12345678", "SAL");
 
-        assertThatThrownBy(() -> data.validateSelections(selection))
+        assertThatThrownBy(() -> data.resolveSelections(selection))
             .isInstanceOf(CommodityReferenceDataUnavailableException.class)
             .hasRootCauseMessage(reason);
         server.verify();
@@ -238,7 +244,7 @@ class CommodityReferenceDataTest {
     }
 
     private static List<CommodityFields> salmon(String commodityCode, String speciesCode) {
-        return List.of(new CommodityFields(commodityCode, "Salmon",
-            List.of(new SpeciesFields(speciesCode, "Atlantic salmon", "Salmo salar", 456.0, null)), 456.0, null));
+        return List.of(new CommodityFields(commodityCode,
+            List.of(new SpeciesFields(speciesCode, 456.0, null)), 456.0, null));
     }
 }

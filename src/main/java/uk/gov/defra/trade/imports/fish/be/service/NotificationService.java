@@ -5,7 +5,6 @@ import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -17,16 +16,12 @@ import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Service;
 
-import uk.gov.defra.trade.imports.fish.be.controller.dto.CommodityFields;
 import uk.gov.defra.trade.imports.fish.be.controller.dto.PatchNotificationRequest;
 import uk.gov.defra.trade.imports.fish.be.controller.dto.SaveNotificationRequest;
-import uk.gov.defra.trade.imports.fish.be.controller.dto.SpeciesFields;
 import uk.gov.defra.trade.imports.fish.be.domain.Arrival;
-import uk.gov.defra.trade.imports.fish.be.domain.Commodity;
 import uk.gov.defra.trade.imports.fish.be.domain.ExportRegion;
 import uk.gov.defra.trade.imports.fish.be.domain.NotificationAggregate;
 import uk.gov.defra.trade.imports.fish.be.domain.NotificationStatus;
-import uk.gov.defra.trade.imports.fish.be.domain.Species;
 import uk.gov.defra.trade.imports.fish.be.domain.repository.NotificationRepository;
 import uk.gov.defra.trade.imports.fish.be.exceptions.ConflictException;
 import uk.gov.defra.trade.imports.fish.be.exceptions.NotFoundException;
@@ -111,10 +106,7 @@ public class NotificationService {
             }
         }
         if (fields.commodities() != null) {
-            commodityReferenceData.validateSelections(fields.commodities());
-            List<Commodity> commodities = fields.commodities().stream()
-                .map(this::toCommodityDomain)
-                .toList();
+            var commodities = commodityReferenceData.resolveSelections(fields.commodities());
             update.set("notification.commodities", commodities);
         }
         update.currentDate("updatedAt");
@@ -130,29 +122,6 @@ public class NotificationService {
         meterRegistry.counter("notification_updated").increment();
         log.info("Updated draft notification with id: {}", id);
         return updated;
-    }
-
-    private Commodity toCommodityDomain(CommodityFields commodityFields) {
-        List<Species> species = commodityFields.species().stream()
-            .map(this::toSpeciesDomain)
-            .toList();
-        return new Commodity(
-            commodityFields.commodityCode(),
-            commodityFields.description(),
-            species,
-            commodityFields.totalNetWeightKg(),
-            commodityFields.totalNetFisheryProductWeightKg()
-        );
-    }
-
-    private Species toSpeciesDomain(SpeciesFields speciesFields) {
-        return new Species(
-            speciesFields.speciesCode(),
-            speciesFields.commonName(),
-            speciesFields.scientificName(),
-            speciesFields.netWeightKg(),
-            speciesFields.netFisheryProductWeightKg()
-        );
     }
 
     private CreationResult replay(NotificationAggregate notification, SaveNotificationRequest request) {

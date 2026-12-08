@@ -276,23 +276,11 @@ class NotificationServiceTest {
 
     @Test
     void updateAtomicallyChangesCommoditiesAndUpdatedAt() {
-        var commodities = java.util.List.of(
-            new CommodityFields(
-                "03024400",
-                "Mackerel, fresh or chilled",
-                java.util.List.of(
-                    new SpeciesFields(
-                        "MAC",
-                        "Atlantic mackerel",
-                        "Scomber scombrus",
-                        1200.0,
-                        1150.0
-                    )
-                ),
-                2000.0,
-                1900.0
-            )
-        );
+        var commodities = List.of(new CommodityFields("03024400",
+            List.of(new SpeciesFields("MAC", 1200.0, 1150.0)), 1200.0, 1150.0));
+        var resolved = List.of(new Commodity("03024400", "Mackerel, fresh or chilled",
+            List.of(new Species("MAC", "Atlantic mackerel", "Scomber scombrus", 1200.0, 1150.0)), 1200.0, 1150.0));
+        when(commodityReferenceData.resolveSelections(commodities)).thenReturn(resolved);
         var patchRequestWithCommodities = new PatchNotificationRequest("importer",
             new NotificationFields(
                 null, null, null, null, commodities));
@@ -305,16 +293,17 @@ class NotificationServiceTest {
         assertThat(update.getValue().getUpdateObject())
             .containsOnlyKeys("$set", "$currentDate");
         assertThat(update.getValue().getUpdateObject().get("$set", org.bson.Document.class))
-            .containsOnlyKeys("notification.commodities");
+            .containsOnlyKeys("notification.commodities").containsEntry("notification.commodities", resolved);
         assertThat(update.getValue().getUpdateObject().get("$currentDate", org.bson.Document.class))
             .containsOnlyKeys("updatedAt").containsEntry("updatedAt", true);
     }
 
     @Test
     void updateSavesArrivalExportDetailsAndCommoditiesTogetherWithoutChangingTransport() {
-        var commodity = new CommodityFields("03024400", "Mackerel",
-            List.of(new SpeciesFields("MAC", "Atlantic mackerel", "Scomber scombrus", 12.5, null)),
-            12.5, null);
+        var commodity = new CommodityFields("03024400", List.of(new SpeciesFields("MAC", 12.5, null)), 12.5, null);
+        var resolved = new Commodity("03024400", "Mackerel",
+            List.of(new Species("MAC", "Atlantic mackerel", "Scomber scombrus", 12.5, null)), 12.5, null);
+        when(commodityReferenceData.resolveSelections(List.of(commodity))).thenReturn(List.of(resolved));
         var patchNotificationRequest = new PatchNotificationRequest("importer", new NotificationFields(
             null, new ArrivalFields("FELIXSTOWE", "2027-07-14", "06:00"),
             "IS", new ChedFields("CHEDP.GB.2027.1234567"), List.of(commodity)));
@@ -336,8 +325,7 @@ class NotificationServiceTest {
                 .append("notification.countryOfExport", "IS")
                 .append("notification.exportRegion", ExportRegion.REST_OF_WORLD)
                 .append("notification.ched.reference", "CHEDP.GB.2027.1234567")
-                .append("notification.commodities", List.of(new Commodity("03024400", "Mackerel",
-                    List.of(new Species("MAC", "Atlantic mackerel", "Scomber scombrus", 12.5, null)), 12.5, null))));
+                .append("notification.commodities", List.of(resolved)));
     }
 
     private NotificationAggregate notificationAggregate() {

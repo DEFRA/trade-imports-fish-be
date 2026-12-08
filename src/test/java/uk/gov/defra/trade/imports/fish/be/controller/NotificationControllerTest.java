@@ -311,26 +311,26 @@ class NotificationControllerTest {
         verifyNoInteractions(service);
     }
 
-    @Test
-    void acceptsCommoditiesAsTheOnlySectionOfAPatch() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void acceptsCommoditiesAsTheOnlySectionOfAPatch(boolean includeSubmittedNames) throws Exception {
         when(service.update(eq(id), any())).thenReturn(notification());
+        String descriptionField = includeSubmittedNames ? "\"description\":\"Client description\"," : "";
+        String nameFields = includeSubmittedNames ? "\"commonName\":\"\",\"scientificName\":\"   \"," : "";
 
         mvc.perform(patch("/notifications/{id}", id).contentType(MediaType.APPLICATION_JSON).content("""
                 {"organisationId":"importer","notification":{"commodities":[{
-                  "commodityCode":"03024400","description":"Mackerel",
-                  "species":[{"speciesCode":"MAC","commonName":"Atlantic mackerel",
-                    "scientificName":"Scomber scombrus","netWeightKg":12.5}],
+                  "commodityCode":"03024400",%s
+                  "species":[{"speciesCode":"MAC",%s"netWeightKg":12.5}],
                   "totalNetWeightKg":12.5
                 }]}}
-                """))
+                """.formatted(descriptionField, nameFields)))
             .andExpect(status().isOk());
 
         var request = ArgumentCaptor.forClass(PatchNotificationRequest.class);
         verify(service).update(eq(id), request.capture());
         assertThat(request.getValue().notification().commodities()).containsExactly(
-            new CommodityFields("03024400", "Mackerel",
-                java.util.List.of(new SpeciesFields("MAC", "Atlantic mackerel", "Scomber scombrus", 12.5, null)),
-                12.5, null));
+            new CommodityFields("03024400", java.util.List.of(new SpeciesFields("MAC", 12.5, null)), 12.5, null));
     }
 
     @ParameterizedTest
@@ -469,11 +469,6 @@ class NotificationControllerTest {
                   "species":[{"speciesCode":"MAC","commonName":"Atlantic mackerel",
                     "scientificName":"Scomber scombrus","netWeightKg":12.5}]}]
                 """, "notification.commodities[0].totalNetWeightKg", "Total net weight is required"),
-            Arguments.of("""
-                [{"commodityCode":"03024400","description":"Mackerel",
-                  "species":[{"speciesCode":"MAC","commonName":"Atlantic mackerel",
-                    "scientificName":"   ","netWeightKg":12.5}],"totalNetWeightKg":12.5}]
-                """, "notification.commodities[0].species[0].scientificName", "Species scientific name must not be blank"),
             Arguments.of("""
                 [{"commodityCode":"03024400","description":"Mackerel",
                   "species":[{"speciesCode":"MAC","commonName":"Atlantic mackerel",

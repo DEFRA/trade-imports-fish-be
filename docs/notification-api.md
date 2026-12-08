@@ -373,7 +373,8 @@ FISB-74 extends `PATCH /notifications/{id}` with `notification.countryOfExport` 
 
 FISB-75 extends `PATCH /notifications/{id}` with `notification.commodities`. Supplying a non-empty commodity list replaces the stored list; omitting it leaves the list unchanged.
 
-- Each commodity requires a code, description, at least one species and `totalNetWeightKg`. Each species requires a code, common name and `netWeightKg`. `scientificName` is optional so a species can be saved when the reference data has no scientific name; if supplied as a string, it must not be blank. The species field `netFisheryProductWeightKg` and the commodity field `totalNetFisheryProductWeightKg` are optional.
+- Each commodity requires a code, at least one species and `totalNetWeightKg`. Each species requires a code and `netWeightKg`. The species field `netFisheryProductWeightKg` and the commodity field `totalNetFisheryProductWeightKg` are optional.
+- After all selections pass validation, the backend saves the commodity description and species names from the reference records matched by code. Submitted `description`, `commonName` and `scientificName` fields are accepted for compatibility but ignored. If the reference record has no scientific name, the field is omitted from storage and responses.
 - Weight values must be JSON numbers; quoted numeric strings are rejected.
 - All four weight fields must be finite when provided. Species weights must be positive; commodity totals must be non-negative and match the corresponding sum of declared species weights.
 - A value that overflows to infinity (for example, `1e309`) returns `400` with a nested field error before any data is saved.
@@ -385,6 +386,6 @@ Set `REFERENCE_DATA_API_URL` and `COMMODITIES_PATH` to the same values as the im
 
 Only when `ENVIRONMENT` is explicitly set to `local`, `dev`, `test`, `perf-test` or `ext-test` does a missing configuration, failed fetch or invalid response fall back to the bundled seed and log a warning. In all other environments, including when `ENVIRONMENT` is unset, PATCH requests that need unavailable reference data return `503` without writing. PATCH requests that omit commodities do not load reference data.
 
-The bundled [seed](../src/main/resources/reference-data/commodities.json) retains the commodity and species fields used for validation from the [Defra importer frontend seed at `cff57c8`](https://github.com/DEFRA/trade-imports-fish-importer-fe/blob/cff57c8b64ee39d8b26ec45e0f1350b140ca2b61/src/server/services/reference-data/commodities.json), under the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/). Keep it aligned when updating the frontend seed.
+The bundled [seed](../src/main/resources/reference-data/commodities.json) retains the commodity and species fields used for code validation and name lookup from the [Defra importer frontend seed at `cff57c8`](https://github.com/DEFRA/trade-imports-fish-importer-fe/blob/cff57c8b64ee39d8b26ec45e0f1350b140ca2b61/src/server/services/reference-data/commodities.json), under the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/). Keep it aligned when updating the frontend seed.
 
 `NotificationIT` verifies valid writes, including when a scientific name is unavailable, and that PATCH returns `400` without changing any saved fields for unknown codes, invalid pairings and duplicates. `CommodityReferenceDataTest` verifies API precedence, caching, fallback and retry behavior.

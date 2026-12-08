@@ -1,5 +1,6 @@
 package uk.gov.defra.trade.imports.fish.be.controller.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
@@ -8,11 +9,10 @@ import jakarta.validation.constraints.NotNull;
 import java.util.List;
 
 @ValidCommodityTotals
+@JsonIgnoreProperties("description")
 public record CommodityFields(
     @NotBlank(message = "Commodity code is required")
     @JsonDeserialize(using = StrictStringDeserializer.class) String commodityCode,
-    @NotBlank(message = "Commodity description is required")
-    @JsonDeserialize(using = StrictStringDeserializer.class) String description,
     @jakarta.validation.Valid
     @NotEmpty(message = "At least one species is required")
     List<@NotNull(message = "Species is required") SpeciesFields> species,
