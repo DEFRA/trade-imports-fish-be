@@ -31,6 +31,9 @@ public class GlobalExceptionHandler {
 
   private static final String MDC_TRACE_ID = "trace.id";
   private static final String TRACE_ID_PROPERTY = "traceId";
+  private static final URI VALIDATION_ERROR_TYPE =
+      URI.create("https://api.cdp.defra.cloud/problems/validation-error");
+  private static final String VALIDATION_ERROR_TITLE = "Validation Error";
 
   @ExceptionHandler({
       HttpMessageNotReadableException.class,
@@ -42,8 +45,8 @@ public class GlobalExceptionHandler {
     log.warn("Invalid request (trace: {}): {}", traceId, ex.getClass().getSimpleName());
     ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST,
         "Check the request body, identifiers and required headers");
-    problemDetail.setType(URI.create("https://api.cdp.defra.cloud/problems/validation-error"));
-    problemDetail.setTitle("Validation Error");
+    problemDetail.setType(VALIDATION_ERROR_TYPE);
+    problemDetail.setTitle(VALIDATION_ERROR_TITLE);
     if (traceId != null) {
       problemDetail.setProperty(TRACE_ID_PROPERTY, traceId);
     }
@@ -63,8 +66,8 @@ public class GlobalExceptionHandler {
         "Validation failed for one or more fields"
     );
 
-    problemDetail.setType(URI.create("https://api.cdp.defra.cloud/problems/validation-error"));
-    problemDetail.setTitle("Validation Error");
+    problemDetail.setType(VALIDATION_ERROR_TYPE);
+    problemDetail.setTitle(VALIDATION_ERROR_TITLE);
 
     // Add trace ID for log correlation
     if (traceId != null) {
@@ -79,6 +82,20 @@ public class GlobalExceptionHandler {
     problemDetail.setProperty("errors", errors);
 
     return problemDetail;
+  }
+
+  @ExceptionHandler(SubmissionValidationException.class)
+  public ProblemDetail handleSubmissionValidation(SubmissionValidationException ex) {
+    String traceId = MDC.get(MDC_TRACE_ID);
+    log.warn("Notification submission validation failed (trace: {})", traceId);
+    ProblemDetail problem = ProblemDetail.forStatusAndDetail(ex.getStatus(), ex.getMessage());
+    problem.setType(VALIDATION_ERROR_TYPE);
+    problem.setTitle(VALIDATION_ERROR_TITLE);
+    if (traceId != null) {
+      problem.setProperty(TRACE_ID_PROPERTY, traceId);
+    }
+    problem.setProperty("errors", ex.getErrors());
+    return problem;
   }
 
   /**

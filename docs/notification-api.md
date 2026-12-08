@@ -220,7 +220,7 @@ Run the targeted MongoDB journey and mapping checks using the existing isolated 
 mvn -Dit.test=NotificationIT failsafe:integration-test failsafe:verify
 ```
 
-The schema checks use `com.networknt:json-schema-validator:1.5.9` with test scope, Draft 2020-12 and format assertions enabled. Schemas are loaded from the classpath with a base location so their relative identifiers resolve locally. No runtime validator was added.
+The schema checks use `com.networknt:json-schema-validator:1.5.9` with Draft 2020-12 and format assertions enabled. Schemas are loaded from the classpath with a base location so their relative identifiers resolve locally. FISB-67 also uses this validator at runtime for submission; it is not applied to incomplete drafts.
 
 Implementation proceeded through failing creation, storage-metadata, PATCH-preservation, non-draft-guard, exact-mode and media-type tests before their corresponding changes. The controller test mapper uses Spring's ProblemDetail mixin, matching the production field-error response.
 
@@ -310,7 +310,7 @@ Backend validation uses the existing isolated tests. This ticket does not provis
 - The separate frontend change, its presentation-mapping choices, owner and compatible release version.
 - Shared-environment rollout and rollback arrangements, including suitability of existing datasets without a legacy migration.
 - External BTMS/CDS confirmation of the existing reference format, already identified in PR #7; this ticket does not change that format.
-- Ownership of the deferred runtime aggregate validator and later submission-specific validation.
+- Ownership of the deferred runtime aggregate validator. Submission-specific validation is described below.
 - Arrival (FISB-73), for Jason: who sets `borderControlPost`, from which reference data, and when is it reconciled after the port of entry changes?
 - Arrival (FISB-73), for Jason: where should a stored arrival that is now in the past be caught, for example at submission?
 - Arrival (FISB-73), for Jason: the frontend's seeded port-of-entry options are seaports only, so an air freight importer cannot choose an airport. Who owns the port and airport reference data, and when will it replace the seeded list?
@@ -379,3 +379,25 @@ FISB-75 extends `PATCH /notifications/{id}` with `notification.commodities`. Sup
 - A value that overflows to infinity (for example, `1e309`) returns `400` with a nested field error before any data is saved.
 
 `NotificationControllerTest` covers overflow in all four fields. `NotificationIT` checks that PATCH and a subsequent GET return the same stored commodities, species and weights and that both responses conform to the canonical schema.
+
+## Submission (FISB-67)
+
+`POST /notifications/{id}/submit` submits an existing draft. It does not create or patch the draft's answers. The JSON body contains `organisationId`, `acceptedByUserId`, the integer `concurrencyToken` returned for the version shown to the user, and `declaration`. New submissions require `"optionVersion": "v1"` and exactly one accepted statement: `{ "code": "IMPORT_NOTIFICATION_DECLARATION", "accepted": true }`. The frontend server supplies the organisation and signer from its authenticated session, not from form fields.
+
+- New drafts start at version `0`. Drafts stored without a token are returned as version `0` until their next save. A successful PATCH (including an unchanged answer) and a successful submission each increment the version atomically. A creation replay still returns the original draft at version `0` while the record is a draft.
+- The backend validates the proposed canonical record against the [submitted JSON Schema](../src/main/resources/schemas/fis-notification-submitted.schema.json), including formats. The positive declaration is an additional submission rule. There is no new time-window check on the saved expected arrival.
+- One guarded update writes `notification.declaration`, the server-set `acceptedAt` and `submittedAt`, `updatedAt`, the new version and `SUBMITTED` status. It preserves the other answers, identity and reference. No separate `receivedAt` is set in this increment. A failed operation does not record acceptance or change the draft.
+
+| Result | Response |
+| --- | --- |
+| Submitted, or same organisation, signer, reviewed version and declaration retried | `200` with the current canonical `SUBMITTED` record; timestamps and version do not change on replay |
+| Malformed request or unapproved declaration | `400` problem detail |
+| Notification not found | `404` problem detail |
+| Different organisation, invalid state, stale version or conflicting retry | `409` problem detail |
+| Draft not ready | `422` problem detail with an `errors` map keyed by JSON Pointer (for example `/notification/commodities`), without saved answer values |
+
+`GET /notifications/{id}` reads from the primary so it returns the saved submission without waiting for secondary replication. Ordinary draft PATCH cannot edit it.
+
+The submit route is always registered and needs no submission-specific configuration. Deploy matching declaration versions in the frontend and backend. Restrict access to the deployed API to trusted callers: the route checks the organisation assertion but does not independently authenticate the signer. All backend instances must advance the draft version.
+
+The HTTP integration tests use the standard submission contract without overrides. They create drafts and save arrival, export/CHED and commodity details through the API before submitting EU and rest-of-world notifications. They check that stale versions are rejected and saved answers survive submission unchanged. Import agent rollout is out of scope.

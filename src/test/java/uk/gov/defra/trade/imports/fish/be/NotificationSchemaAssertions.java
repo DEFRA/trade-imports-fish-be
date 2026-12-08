@@ -15,10 +15,17 @@ public final class NotificationSchemaAssertions {
     private static final JsonSchema AGGREGATE = JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V202012)
         .getSchema(SchemaLocation.of("classpath:/schemas/fis-notification-aggregate.schema.json"),
             SchemaValidatorsConfig.builder().formatAssertionsEnabled(true).build());
+    private static final JsonSchema SUBMITTED = JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V202012)
+        .getSchema(SchemaLocation.of("classpath:/schemas/fis-notification-submitted.schema.json"),
+            SchemaValidatorsConfig.builder().formatAssertionsEnabled(true).build());
 
     private NotificationSchemaAssertions() {}
 
     public static void assertAggregate(String json) throws IOException {
         assertThat(AGGREGATE.validate(MAPPER.readTree(json))).as("Canonical aggregate schema violations").isEmpty();
+    }
+
+    public static void assertSubmitted(String json) throws IOException {
+        assertThat(SUBMITTED.validate(MAPPER.readTree(json))).as("Canonical submitted schema violations").isEmpty();
     }
 }

@@ -25,10 +25,11 @@ public record NotificationResponse(
     Instant receivedAt,
     List<Map<String, Object>> fieldProvenance
 ) {
-    public static NotificationResponse from(NotificationAggregate notificationAggregate) {
-        return new NotificationResponse(notificationAggregate.getId(), notificationAggregate.getReference(), notificationAggregate.getOrganisationId(),
-            notificationAggregate.getStatus(), notificationAggregate.getCreatedAt(), notificationAggregate.getUpdatedAt(), notificationAggregate.getNotification(),
-            notificationAggregate.getImporterOrganisationId(), notificationAggregate.getCreatedBy(), notificationAggregate.getConcurrencyToken(),
-            notificationAggregate.getSubmittedAt(), notificationAggregate.getReceivedAt(), notificationAggregate.getFieldProvenance());
+    public static NotificationResponse from(NotificationAggregate notification) {
+        return new NotificationResponse(notification.getId(), notification.getReference(),
+            notification.getOrganisationId(), notification.getStatus(), notification.getCreatedAt(),
+            notification.getUpdatedAt(), notification.getNotification(), notification.getImporterOrganisationId(),
+            notification.getCreatedBy(), notification.version(), notification.getSubmittedAt(),
+            notification.getReceivedAt(), notification.getFieldProvenance());
     }
 }

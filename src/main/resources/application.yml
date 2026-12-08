@@ -27,7 +27,6 @@ spring:
   lifecycle:
     timeout-per-shutdown-phase: 30s
 
-
 # CDP platform configuration
 cdp:
   certificate: ${TRUSTSTORE_CDP_ROOT_CA:}
