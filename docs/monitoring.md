@@ -36,16 +36,16 @@ Example event (selected fields):
 
 `management.metrics.enable.*` is a deny-by-default allowlist. It enables the following meters in [`application.yml`](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/resources/application.yml):
 
-|                       Meter or group                        |                         What it measures                         |
-|-------------------------------------------------------------|------------------------------------------------------------------|
-| `notification_created`                                      | Successful inserts, excluding idempotent replays                 |
-| `notification_updated`                                      | Successful updates, including writes of the same transport value |
-| `controller.createNotification.time`                        | POST handler timing                                              |
-| `controller.getNotification.time`                           | GET handler timing                                               |
-| `controller.updateNotification.time`                        | PUT handler timing                                               |
-| `jvm.memory.committed`, `jvm.memory.used`, `jvm.memory.max` | JVM memory measurements                                          |
-| `jvm.threads.live`, `jvm.threads.peak`                      | JVM thread counts                                                |
-| `http.server.requests.active`                               | Active HTTP request measurements                                 |
+|                       Meter or group                        |                            What it measures                            |
+|-------------------------------------------------------------|------------------------------------------------------------------------|
+| `notification_created`                                      | Successful inserts, excluding idempotent replays                       |
+| `notification_updated`                                      | Successful updates, including PATCH requests that repeat stored values |
+| `controller.createNotification.time`                        | POST handler timing                                                    |
+| `controller.getNotification.time`                           | GET handler timing                                                     |
+| `controller.updateNotification.time`                        | PATCH handler timing                                                   |
+| `jvm.memory.committed`, `jvm.memory.used`, `jvm.memory.max` | JVM memory measurements                                                |
+| `jvm.threads.live`, `jvm.threads.peak`                      | JVM thread counts                                                      |
+| `http.server.requests.active`                               | Active HTTP request measurements                                       |
 
 The `controller` prefix is enabled, and the two notification counters are enabled explicitly using bracket syntax (for example, `"[notification_created]": true`) to preserve underscores. The standard completed-request meter `http.server.requests` is disabled by default. Some meters only appear once registered; for example, the creation counter is registered after the first successful insert.
 
