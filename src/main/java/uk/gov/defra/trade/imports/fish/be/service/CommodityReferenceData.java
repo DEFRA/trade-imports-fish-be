@@ -35,7 +35,7 @@ public class CommodityReferenceData {
     private static final Set<String> SEEDED_ENVIRONMENTS = Set.of("local", "dev", "test", "perf-test", "ext-test");
     private static final ClassPathResource SEED = new ClassPathResource("reference-data/commodities.json");
     private static final String WHITESPACE = "[\\p{Z}\\t\\n\\x0B\\f\\r\\uFEFF]";
-    private static final Pattern EDGE_WHITESPACE = Pattern.compile("\\A" + WHITESPACE + "+|" + WHITESPACE + "+\\z");
+    private static final Pattern EDGE_WHITESPACE = Pattern.compile("(\\A" + WHITESPACE + "+)|(" + WHITESPACE + "+\\z)");
     private static final Pattern WHITESPACE_RUN = Pattern.compile(WHITESPACE + "+");
 
     private final RestClient client;
