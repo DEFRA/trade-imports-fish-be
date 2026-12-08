@@ -27,6 +27,7 @@ import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.Update;
 import uk.gov.defra.trade.imports.fish.be.controller.dto.PatchNotificationRequest;
 import uk.gov.defra.trade.imports.fish.be.controller.dto.SaveNotificationRequest;
+import uk.gov.defra.trade.imports.fish.be.domain.ExportRegion;
 import uk.gov.defra.trade.imports.fish.be.domain.Notification;
 import uk.gov.defra.trade.imports.fish.be.domain.NotificationStatus;
 import uk.gov.defra.trade.imports.fish.be.domain.NotificationContent;
@@ -184,6 +185,48 @@ class NotificationServiceTest {
             .containsEntry("notification.arrival.expectedArrivalDate", "2027-06-15")
             .containsEntry("notification.arrival.expectedArrivalTime", "09:05")
             .containsEntry("notification.arrival.expectedArrivalAt", Instant.parse("2027-06-15T08:05:00Z"));
+    }
+
+    @Test
+    void updateSetsOnlyExportDetailsAndChedReferenceForRestOfWorldCountry() {
+        var exportRequest = new PatchNotificationRequest("importer",
+            new PatchNotificationRequest.NotificationFields(null, null, "NO",
+                new PatchNotificationRequest.ChedFields("CHEDP.GB.2027.1234567")));
+        when(mongoTemplate.findAndModify(any(Query.class), any(Update.class), any(FindAndModifyOptions.class),
+            org.mockito.ArgumentMatchers.eq(Notification.class))).thenReturn(notification());
+
+        service.update(id, exportRequest);
+
+        var update = ArgumentCaptor.forClass(Update.class);
+        verify(mongoTemplate).findAndModify(any(Query.class), update.capture(), any(FindAndModifyOptions.class),
+            org.mockito.ArgumentMatchers.eq(Notification.class));
+        assertThat(update.getValue().getUpdateObject()).containsOnlyKeys("$set", "$currentDate");
+        assertThat(update.getValue().getUpdateObject().get("$set", org.bson.Document.class))
+            .containsOnlyKeys("notification.countryOfExport", "notification.exportRegion", "notification.ched.reference")
+            .containsEntry("notification.countryOfExport", "NO")
+            .containsEntry("notification.exportRegion", ExportRegion.REST_OF_WORLD)
+            .containsEntry("notification.ched.reference", "CHEDP.GB.2027.1234567");
+    }
+
+    @Test
+    void updateSetsOnlyEuExportDetailsAndRemovesStoredChed() {
+        var exportRequest = new PatchNotificationRequest("importer",
+            new PatchNotificationRequest.NotificationFields(null, null, "FR", null));
+        when(mongoTemplate.findAndModify(any(Query.class), any(Update.class), any(FindAndModifyOptions.class),
+            org.mockito.ArgumentMatchers.eq(Notification.class))).thenReturn(notification());
+
+        service.update(id, exportRequest);
+
+        var update = ArgumentCaptor.forClass(Update.class);
+        verify(mongoTemplate).findAndModify(any(Query.class), update.capture(), any(FindAndModifyOptions.class),
+            org.mockito.ArgumentMatchers.eq(Notification.class));
+        assertThat(update.getValue().getUpdateObject()).containsOnlyKeys("$set", "$unset", "$currentDate");
+        assertThat(update.getValue().getUpdateObject().get("$set", org.bson.Document.class))
+            .containsOnlyKeys("notification.countryOfExport", "notification.exportRegion")
+            .containsEntry("notification.countryOfExport", "FR")
+            .containsEntry("notification.exportRegion", ExportRegion.EU);
+        assertThat(update.getValue().getUpdateObject().get("$unset", org.bson.Document.class))
+            .containsOnlyKeys("notification.ched");
     }
 
     @Test
