@@ -54,11 +54,14 @@ import uk.gov.defra.trade.imports.fish.be.exceptions.ConflictException;
 import uk.gov.defra.trade.imports.fish.be.exceptions.GlobalExceptionHandler;
 import uk.gov.defra.trade.imports.fish.be.exceptions.NotFoundException;
 import uk.gov.defra.trade.imports.fish.be.service.NotificationService;
+import uk.gov.defra.trade.imports.fish.be.service.DocumentService;
 
 @ExtendWith(MockitoExtension.class)
 class NotificationControllerTest {
     @Mock
     private NotificationService service;
+    @Mock
+    private DocumentService uploadSessionService;
     private MockMvc mvc;
     private final UUID id = UUID.randomUUID();
 
@@ -71,7 +74,8 @@ class NotificationControllerTest {
             .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
             .enable(DeserializationFeature.FAIL_ON_NUMBERS_FOR_ENUMS)
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build();
-        mvc = MockMvcBuilders.standaloneSetup(new NotificationController(service))
+        mvc = MockMvcBuilders.standaloneSetup(new NotificationController(service),
+                new DocumentController(uploadSessionService))
             .setControllerAdvice(new GlobalExceptionHandler(), new StrictUuidBindingAdvice())
             .setMessageConverters(new MappingJackson2HttpMessageConverter(mapper)).build();
     }
@@ -101,6 +105,36 @@ class NotificationControllerTest {
             .andExpect(jsonPath("$.updatedBy").doesNotExist())
             .andReturn().getResponse().getContentAsString();
         assertAggregate(response);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "{\"organisationId\":\"importer\"}",
+        "{\"organisationId\":\" \",\"uploadId\":\"upload\",\"correlationId\":\"corr\"}",
+        "{\"organisationId\":\"importer\",\"uploadId\":\"../file\",\"correlationId\":\"corr\"}",
+        "{\"organisationId\":\"importer\",\"uploadId\":\"upload\",\"correlationId\":\"bad id\"}",
+        "{\"organisationId\":\"importer\",\"uploadId\":123,\"correlationId\":\"corr\"}",
+        "{\"organisationId\":\"importer\",\"uploadId\":\"upload\",\"correlationId\":true}",
+        "{\"organisationId\":123,\"uploadId\":\"upload\",\"correlationId\":\"corr\"}",
+        "{\"organisationId\":\"importer\",\"uploadId\":\"upload\",\"correlationId\":\"corr\",\"unexpected\":true}"
+    })
+    void registrationRejectsInvalidBodies(String body) throws Exception {
+        mvc.perform(post("/notifications/{id}/document-uploads", id)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body))
+            .andExpect(status().isBadRequest())
+            .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
+        verifyNoInteractions(uploadSessionService);
+    }
+
+    @Test
+    void registrationRejectsIdentifiersOver100Characters() throws Exception {
+        String body = "{\"organisationId\":\"importer\",\"uploadId\":\"" + "a".repeat(101)
+            + "\",\"correlationId\":\"corr\"}";
+        mvc.perform(post("/notifications/{id}/document-uploads", id)
+                .contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isBadRequest());
+        verifyNoInteractions(uploadSessionService);
     }
 
     @Test

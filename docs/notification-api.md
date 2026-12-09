@@ -43,13 +43,16 @@ Schema-defined optional fields may be retained and returned without making them 
 | First save | `POST /notifications` | `201 Created` | `400` invalid request; `409` creation-key conflict |
 | Identical creation replay | `POST /notifications` | `200 OK` | `400` invalid request; `409` creation-key conflict |
 | Read | `GET /notifications/{id}` | `200 OK` | `400` invalid UUID; `404` missing notification |
-| Save transport mode, arrival, export and/or commodity details | `PATCH /notifications/{id}` | `200 OK` | `400` invalid request; `404` missing notification; `409` ownership/state conflict; `503` commodity reference data unavailable |
+| Save transport mode, arrival, export and/or commodity details | `PATCH /notifications/{id}` | `200 OK` | `400` invalid request; `404` missing notification; `409` ownership/state conflict |
+| Register an upload session | `POST /notifications/{id}/document-uploads` | `201 Created` | `400` invalid request; `404` missing notification; `409` ownership or identifier conflict |
+| Record final upload results | `POST /document-uploads/{uploadId}/document-sets` | `201 Created`; `200 OK` for an identical retry | `400` invalid request; `404` missing or expired session on first creation, or missing notification; `409` ownership or payload conflict |
+| Remove a file from a document set | `DELETE /document-uploads/{uploadId}/document-sets/files/{fileId}?organisationId=` | `204 No Content` (also when already deleted) | `400` missing or blank `organisationId`; `404` missing set, file or notification; `409` other organisation or notification not a draft |
 
 POST requires the existing canonical journey UUID in `Idempotency-Key`. That UUID becomes the notification ID. POST success, including replay, retains `Location: /notifications/{id}`.
 
 GET has no body. PATCH uses the existing UUID in the path and does not use creation idempotency semantics. There is no retained `PUT /notifications/{id}` route and no dedicated transport-update route. Unsupported methods and media types use normal framework behavior (`405` and `415` respectively); no new error handler is part of this change.
 
-Writes use `Content-Type: application/json`; successes use `application/json`. Existing `400`, `404` and `409` errors retain the `application/problem+json` contract and existing trace-ID behavior. Bean-validation failures retain the field-error map, using nested paths such as `notification.transport.mode`. Unexpected persistence failures retain existing server-error behavior; they must not become successful saves.
+Writes use `Content-Type: application/json`. Success bodies, where present, use `application/json`. Existing `400`, `404` and `409` errors retain the `application/problem+json` contract and existing trace-ID behavior. Bean-validation failures retain the field-error map, using nested paths such as `notification.transport.mode`. Unexpected persistence failures retain existing server-error behavior; they must not become successful saves.
 
 ### POST request body
 
@@ -76,6 +79,114 @@ Reject unknown fields at every level, including legacy `transportMethod`, arriva
 PATCH is a documented partial-update contract, **not RFC JSON Merge Patch**. Omitted fields are preserved recursively; explicit nulls and empty/no-mode patches are rejected in this initial phase. Future field writers require their own agreed validation and update semantics; adding them to the aggregate schema alone does not authorise them.
 
 POST and PATCH consume `application/json`; `application/merge-patch+json` is not accepted.
+
+### Register a document upload session
+
+After opening a session with cdp-uploader, register its identifiers against a notification:
+
+```http
+POST /notifications/8d2804a9-4bf1-4e31-b89a-bf609df32873/document-uploads
+Content-Type: application/json
+
+{"organisationId":"importer","uploadId":"upload-123","correlationId":"correlation-123"}
+```
+
+`organisationId` is the same non-blank ownership assertion used by PATCH; it is not authentication.
+The uploader's `uploadId` and the caller's callback metadata `correlationId` must each be a
+non-blank string of at most 100 ASCII letters, digits, dots, underscores or hyphens. Each is
+globally unique while its session exists. Multiple sessions may belong to a notification. A
+duplicate identifier or an ownership mismatch returns `409`, and an unknown notification returns
+`404`.
+
+The response contains the notification reference and both identifiers:
+
+```http
+HTTP/1.1 201 Created
+Location: /document-uploads/upload-123
+Content-Type: application/json
+
+{"notificationReferenceNumber":"GBN-FIS-26-A7K2Q","uploadId":"upload-123","correlationId":"correlation-123"}
+```
+
+Registration does not upload a file or create a document set. The session records the
+notification UUID without changing the response. Session records expire 24 hours after
+registration, subject to MongoDB's TTL monitor.
+
+### Record final upload results
+
+```http
+POST /document-uploads/upload-123/document-sets
+Content-Type: application/json
+
+{
+  "organisationId": "importer",
+  "uploadStatus": "ready",
+  "files": [
+    {
+      "fileId": "9fcaabe5-77ec-44db-8356-3a6e8dc51b13",
+      "fileStatus": "complete",
+      "s3Bucket": "uploads",
+      "s3Key": "scanned/upload-123/file"
+    }
+  ]
+}
+```
+
+The request accepts only `organisationId`, `uploadStatus` and a non-empty `files` array.
+`organisationId` must be a non-blank JSON string. Only final results are accepted: the upload
+status must be `ready`, and each file must have a unique UUID and status `complete` or `rejected`.
+Optional file fields are `filename`, `contentType`, `detectedContentType`, `checksumSha256`,
+`errorCode`, `errorMessage` and `contentLength` (a non-negative integer). `errorCode` and
+`errorMessage` must be JSON strings and are stored with the file so that the reason for an
+uploader rejection is preserved. A `complete` file requires non-blank `s3Bucket` and
+`s3Key`. A `rejected` file must not include an S3 location. Unknown fields, including
+`hasError` and `errorParams`, are rejected.
+
+First creation requires a registered session less than 24 hours old and records its notification
+reference number on the set. If deploying over a prerelease that registered sessions without a notification
+UUID, stop registrations against that prerelease and let its sessions expire before deploying.
+The notification must exist and belong to the asserted organisation on both first creation
+and retry. First creation requires a draft notification. In a single MongoDB transaction, it
+saves the set and appends its complete files to `notification.documents` in request order,
+creating the list if missing. Each new entry contains the saved `fileId` as `documentId` and
+`CATCH_CERTIFICATE` as `documentType`. Existing entries are preserved. If any ID to be appended
+is already attached to this notification, the request returns `409` and neither write is kept.
+Concurrent uploads with distinct IDs can both succeed without losing either append. If they
+share a document ID, only one can attach it. A concurrent draft edit is preserved; if a state
+change takes the notification out of draft before the append, the new save returns `409`.
+Rejected files stay in the set and are not attached. An all-rejected set saves without changing
+the notification; `updatedAt` advances only when entries are appended.
+
+Each upload has at most one set; the same status and ordered file list can be retried after the
+session expires or is deleted. An identical retry is read-only and returns `200` even if the
+notification is no longer a draft. It does not backfill attachments for historical sets.
+Omitted and explicit `null` optional file fields are equivalent. A different valid payload
+returns `409`. Both `201` and `200` have an empty body and no `Location` header. Sets do not
+expire. The only change this API makes to a saved set is marking a file as deleted (see below); deleted files stay in the set.
+
+### Remove a file from a document set
+
+```http
+DELETE /document-uploads/upload-123/document-sets/files/9fcaabe5-77ec-44db-8356-3a6e8dc51b13?organisationId=importer
+```
+
+Marks the file as deleted by setting `deletedAt` on its entry in the set's `files`, and, if the file was
+`complete`, removes the matching `documentId` entry from `notification.documents` and advances
+`updatedAt`. Both changes happen in one MongoDB transaction. Rejected files are marked in the set only.
+The notification must exist, belong to the asserted organisation and be a draft; otherwise the request
+returns `409` (or `404` if the notification no longer exists) and nothing is written. An unknown set or
+a file that is not in the set returns `404`. Repeating the request for a file that is already deleted
+returns `204` and changes nothing.
+
+The file entry is kept, with its scan result (`fileStatus`) and metadata, as an audit record, so a set
+is never emptied. A retry of the original `POST` for that upload compares the payload ignoring
+`deletedAt`: an identical retry returns `200` without re-attaching the file, and a different payload
+returns `409`. The file's S3 object is not deleted.
+
+This endpoint is for trusted internal callers. The organisation assertion is not authentication,
+and the backend does not verify CDP scan results or S3 objects. Verify that platform access
+controls restrict the endpoint and confirm the platform request-size limit before deployment.
+There is no product-specific file-count limit.
 
 ### First-save example
 

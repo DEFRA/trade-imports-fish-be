@@ -21,5 +21,7 @@ management:
 spring:
   data:
     mongodb:
+      uri: ${MONGO_URI:mongodb://localhost:27017/?directConnection=true}
+      read-preference: ${MONGO_READ_PREFERENCE:primary}
       ssl:
         enabled: false
