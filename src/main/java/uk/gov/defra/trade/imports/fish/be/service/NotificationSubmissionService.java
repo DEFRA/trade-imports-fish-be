@@ -78,8 +78,17 @@ public class NotificationSubmissionService {
             "statements", statements);
         var query = NotificationService.ownedDraft(id, request.organisationId())
             .addCriteria(Criteria.where("concurrencyToken").is(draft.getConcurrencyToken()));
-        var notification = draft.getNotification().withDeclaration(declaration);
-        draft.setNotification(agentSubmission ? notification.withSubmittingAgent(request.agentName()) : notification);
+        var notification = draft.getNotification();
+        if (agentSubmission) {
+            notification = notification.withSubmittingAgent(request.agentName(), request.agentEmail());
+        }
+        Map<String, Object> importer = notification.importer();
+        if (!agentSubmission) {
+            importer = importer == null ? new HashMap<>() : new HashMap<>(importer);
+            importer.put("name", request.importer().name());
+            importer.put("email", request.importer().email());
+        }
+        draft.setNotification(notification.withSubmission(importer, declaration));
         draft.setConcurrencyToken(Math.incrementExact(draft.version()));
         draft.setStatus(NotificationStatus.SUBMITTED);
         draft.setSubmittedAt(submittedAt);
@@ -102,6 +111,8 @@ public class NotificationSubmissionService {
         if (agentSubmission) {
             update.set("notification.agent", draft.getNotification().agent())
                 .set("notification.responsibleParty", draft.getNotification().responsibleParty());
+        } else {
+            update.set("notification.importer", importer);
         }
         var saved = mongoTemplate.findAndModify(query, update, FindAndModifyOptions.options().returnNew(true),
             NotificationAggregate.class);
@@ -129,10 +140,15 @@ public class NotificationSubmissionService {
             || (request.agentName() != null) != isAgentDraft(current)) {
             return false;
         }
-        var saved = current.getNotification().declaration();
-        return saved != null
-            && (request.agentName() == null || (current.getNotification().agent() != null
-                && request.agentName().equals(current.getNotification().agent().get("name"))))
+        var notification = current.getNotification();
+        var saved = notification.declaration();
+        boolean agentSubmission = request.agentName() != null;
+        var contact = agentSubmission ? notification.agent() : notification.importer();
+        var name = agentSubmission ? request.agentName() : request.importer().name();
+        var email = agentSubmission ? request.agentEmail() : request.importer().email();
+        return saved != null && contact != null
+            && name.equals(contact.get("name"))
+            && email.equals(contact.get("email"))
             && request.acceptedByUserId().equals(saved.get("acceptedByUserId"))
             && request.declaration().optionVersion().equals(saved.get("optionVersion"))
             && statements.equals(saved.get("statements"));

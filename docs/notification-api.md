@@ -1,8 +1,10 @@
-# Notification draft API contract
+# Notification API contract
 
 See [API & Routes](api.md) for HTTP status codes, creation retries and complete request and response examples. This page describes the fields a caller can save and the [submission contract](#submission-fisb-67). Use the [supporting documents API](document-api.md) for attachments, not a notification PATCH.
 
 ## Request and response fields
+
+`GET /notifications/{id}` requires `X-Organisation-Id` from a trusted caller acting for the authenticated viewer. The primary read matches both the ID and organisation, and the status when specified. For a receipt, use `GET /notifications/{id}?status=SUBMITTED`. A draft on this read, another organisation's record and an unknown ID all return `404`. The original signer and the browser's active draft are not part of this read.
 
 Both writes require a non-blank JSON string `organisationId` and a nested `notification` object. The organisation identifies the owner on creation and must match that owner on update.
 
@@ -85,17 +87,32 @@ The [bundled seed](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/
 
 ## Submission (FISB-67)
 
-`POST /notifications/{id}/submit` submits an existing draft. It does not create a draft or accept changes to its saved answers. The JSON body contains `organisationId`, `acceptedByUserId`, the integer `concurrencyToken` returned for the version shown to the user, and `declaration`. New submissions require `"optionVersion": "v1"` and exactly one accepted statement: `{ "code": "IMPORT_NOTIFICATION_DECLARATION", "accepted": true }`. The frontend server supplies the organisation and signer from its authenticated session, not from form fields.
+`POST /notifications/{id}/submit` submits an existing draft. It does not create or patch the draft's answers. The frontend server supplies the organisation, its contact and the signer from verified identity data, not from browser form fields. For example:
 
-An agent submission also sends a non-blank `agentName` from the signed-in agent's organisation. The draft must belong to that organisation and have `createdBy.actingAs: AGENT` from first save. The signer may differ from the creator. Agent submissions do not require a represented importer ID, and older drafts without agent creator metadata are not backfilled.
+```json
+{
+  "organisationId": "test-org-north-quay-seafood",
+  "acceptedByUserId": "test-user-importer-north-quay",
+  "importer": { "name": "North Quay Seafood Ltd", "email": "north-quay-seafood@example.com" },
+  "concurrencyToken": 2,
+  "declaration": {
+    "optionVersion": "v1",
+    "statements": [{ "code": "IMPORT_NOTIFICATION_DECLARATION", "accepted": true }]
+  }
+}
+```
+
+`concurrencyToken` must be the integer version shown to the signer. For a direct submission, `importer.name` and `importer.email` must be non-blank strings, with a valid email address. These are the organisation's details, not the signer's. The declaration version and sole accepted statement above are required.
+
+An agent submission sends non-blank `agentName` and `agentEmail` (a valid address) instead of `importer`. The draft must belong to the agency and have `createdBy.actingAs: AGENT` from first save. The signer may differ from the creator. Agent submissions do not require a represented importer ID. Older drafts without agent creator metadata are not backfilled.
 
 - New drafts start at version `0`. Drafts stored without a token are returned as version `0` until their next save. A successful PATCH (including an unchanged answer), attaching complete files through a new [document set](document-api.md), removing an attached file, and a successful submission each increment the version atomically. A creation replay still returns the original draft at version `0` while the record is a draft.
 - The backend validates the proposed canonical record against the [submitted JSON Schema](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/resources/schemas/fis-notification-submitted.schema.json), including the aggregate rules and formats. The positive declaration is an additional submission rule. There is no new time-window check on the saved expected arrival.
-- One guarded update writes `notification.declaration`, the server-set `acceptedAt` and `submittedAt`, `updatedAt`, the new version and `SUBMITTED` status. For agents it also writes `notification.agent.name` and `notification.responsibleParty: AGENT`. It preserves the other answers, identity and reference. No separate `receivedAt` is set in this increment. A failed operation does not change the draft.
+- One guarded update saves the name and email under `notification.importer` for a direct submission or under `notification.agent` with `notification.responsibleParty: AGENT` for an agent submission. It also writes the declaration, server-set acceptance and submission times, `updatedAt`, incremented version and `SUBMITTED` status. It preserves other party fields, answers, identity and reference. A failed operation does not record acceptance or change the draft. No email is sent by this operation.
 
 |                                                    Result                                                     |                                                                Response                                                                |
 |---------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------|
-| Submitted, or same organisation, signer, reviewed version, declaration and agent name (if applicable) retried | `200` with the current canonical `SUBMITTED` record; timestamps and version do not change on replay                                    |
+| Submitted, or same organisation, capacity, contact, signer, reviewed version and declaration retried | `200` with the canonical `SUBMITTED` record; contact, timestamps and version do not change on replay |
 | Malformed request or unapproved declaration                                                                   | `400` problem detail                                                                                                                   |
 | Notification not found                                                                                        | `404` problem detail                                                                                                                   |
 | Different organisation, mismatched agent capacity, invalid state, stale version or conflicting retry          | `409` problem detail                                                                                                                   |
@@ -103,6 +120,6 @@ An agent submission also sends a non-blank `agentName` from the signed-in agent'
 
 `GET /notifications/{id}` reads from the primary so it returns the saved submission without waiting for secondary replication. Ordinary draft PATCH cannot edit it.
 
-The submit route is always registered and needs no submission-specific configuration. Deploy matching declaration versions in the frontend and backend. Restrict access to the deployed API to trusted callers: it checks the organisation and recorded capacity but does not independently authenticate the creator, signer or agent name asserted by the frontend. All backend instances must advance the draft version.
+Deploy matching frontend and backend versions: old callers do not send the required read header or submission contact. Older receipts remain readable without a contact; this change does not backfill older data or persist the frontend's example document list. Restrict the backend to trusted callers: it checks the asserted organisation and recorded capacity but does not independently authenticate the creator, signer or contact. The submit route is always registered and all backend instances must advance the draft version.
 
 The HTTP integration tests use the standard submission contract without overrides. They create drafts and save arrival, export/CHED and commodity details through the API before submitting EU and rest-of-world notifications. They check that stale versions are rejected and saved answers survive submission unchanged. They also cover agent submission with a different signer from the creator, rejection of a different agency or an older draft, and retry and failure behaviour.

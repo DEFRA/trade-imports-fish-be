@@ -25,14 +25,15 @@ public record Notification(
         this(transport, null, null, null, null, null, null, null, null, null, null, null, null);
     }
 
-    public Notification withDeclaration(Map<String, Object> acceptedDeclaration) {
+    public Notification withSubmission(Map<String, Object> capturedImporter, Map<String, Object> acceptedDeclaration) {
         return new Notification(transport, arrival, landingType, countryOfExport, exportRegion,
-            ched, commodities, importer, agent, responsibleParty, exporter, documents, acceptedDeclaration);
+            ched, commodities, capturedImporter, agent, responsibleParty, exporter, documents, acceptedDeclaration);
     }
 
-    public Notification withSubmittingAgent(String agentName) {
+    public Notification withSubmittingAgent(String agentName, String agentEmail) {
         var details = agent == null ? new HashMap<String, Object>() : new HashMap<>(agent);
         details.put("name", agentName);
+        details.put("email", agentEmail);
         return new Notification(transport, arrival, landingType, countryOfExport, exportRegion,
             ched, commodities, importer, details, "AGENT", exporter, documents, declaration);
     }
