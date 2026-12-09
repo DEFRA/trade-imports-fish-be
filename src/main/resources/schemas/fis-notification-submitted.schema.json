@@ -15,8 +15,16 @@
         },
         "notification": {
           "type": "object",
-          "required": ["transport", "arrival", "countryOfExport", "exportRegion", "commodities"],
+          "required": ["transport", "arrival", "countryOfExport", "exportRegion", "commodities", "importer"],
           "properties": {
+            "importer": {
+              "description": "The submitting organisation's name and confirmation email address at submission.",
+              "required": ["name", "email"],
+              "properties": {
+                "name": { "pattern": "\\S" },
+                "email": { "format": "email" }
+              }
+            },
             "transport": { "required": ["mode"] },
             "arrival": {
               "required": ["portOfEntry", "expectedArrivalDate", "expectedArrivalTime", "expectedArrivalAt"]

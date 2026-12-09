@@ -56,7 +56,8 @@ class NotificationSubmissionServiceTest {
     @Mock private MongoTemplate mongoTemplate;
     private NotificationSubmissionService service;
     private final UUID id = UUID.randomUUID();
-    private final SubmitNotificationRequest request = new SubmitNotificationRequest(ORGANISATION, SIGNER, 2,
+    private final SubmitNotificationRequest request = new SubmitNotificationRequest(ORGANISATION, SIGNER,
+        new SubmitNotificationRequest.Importer("North Quay Seafood Ltd", "north-quay-seafood@example.com"), 2,
         new SubmitNotificationRequest.Declaration("v1", List.of(new SubmitNotificationRequest.Statement(STATEMENT, true))));
 
     @BeforeEach
@@ -108,7 +109,7 @@ class NotificationSubmissionServiceTest {
             case DIFFERENT_OPTION_VERSION -> declaration.put("optionVersion", "previous-version");
             case DIFFERENT_STATEMENTS -> declaration.put("statements", List.of(Map.of("code", STATEMENT, "accepted", false)));
         }
-        saved.setNotification(saved.getNotification().withDeclaration(declaration));
+        saved.setNotification(saved.getNotification().withSubmission(saved.getNotification().importer(), declaration));
         when(mongoTemplate.findOne(any(Query.class), eq(NotificationAggregate.class))).thenReturn(saved);
 
         assertThatThrownBy(() -> service.submit(id, request)).isInstanceOf(ConflictException.class);
@@ -162,7 +163,8 @@ class NotificationSubmissionServiceTest {
         saved.setStatus(NotificationStatus.SUBMITTED);
         saved.setSubmittedAt(acceptedAt);
         saved.setUpdatedAt(acceptedAt);
-        saved.setNotification(saved.getNotification().withDeclaration(Map.of(
+        saved.setNotification(saved.getNotification().withSubmission(
+            Map.of("name", request.importer().name(), "email", request.importer().email()), Map.of(
             "optionVersion", "v1", "acceptedByUserId", SIGNER, "acceptedAt", acceptedAt.toString(),
             "statements", List.of(Map.of("code", STATEMENT, "accepted", true)))));
         return saved;
