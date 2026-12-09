@@ -17,7 +17,7 @@ public record Notification(
     Map<String, Object> agent,
     String responsibleParty,
     Map<String, Object> exporter,
-    List<Map<String, Object>> documents,
+    List<DocumentRef> documents,
     Map<String, Object> declaration
 ) {
     public Notification(Transport transport) {

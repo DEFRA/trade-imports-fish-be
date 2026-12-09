@@ -39,6 +39,8 @@ cdp:
   cloudwatch:
     endpoint: ${AWS_EMF_AGENT_ENDPOINT:http://localhost:4566}
   proxyUrl: ${HTTP_PROXY:}
+  s3:
+    documents-bucket: ${CDP_DOCUMENTS_BUCKET:trade-imports-fish-documents}
 
 # AWS configuration
 aws:

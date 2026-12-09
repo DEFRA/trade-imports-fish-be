@@ -22,6 +22,7 @@ services:
 
   mongodb:
     image: mongo:7.0.28
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
     networks:
       - cdp-tenant
     ports:
@@ -29,6 +30,62 @@ services:
     volumes:
       - mongodb-data:/data
       - ./compose/mongo/10-init.js:/docker-entrypoint-initdb.d/10-init.js:ro
+    healthcheck:
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - --eval
+        - >-
+          try { rs.status() }
+          catch (error) {
+            if (error.code !== 94) throw error;
+            rs.initiate({_id: "rs0", members: [{_id: 0, host: "mongodb:27017"}]});
+          }
+          quit(db.hello().isWritablePrimary ? 0 : 1)
+      interval: 2s
+      timeout: 5s
+      retries: 15
+  
+  redis:
+    image: redis:7.2.3-alpine3.18
+    ports:
+      - '6379:6379'
+    restart: always
+    networks:
+      - cdp-tenant
+
+  cdp-uploader:
+    image: defradigital/cdp-uploader:${CDP_UPLOADER_VERSION:-latest}
+    ports:
+      - '7337:7337'
+    links:
+      - 'floci:floci'
+      - 'redis:redis'
+    depends_on:
+      floci:
+        condition: service_healthy
+    env_file:
+      - 'compose/aws.env'
+    environment:
+      VIRTUAL_HOST: ~^uploader\..*\.sslip\.io
+      VIRTUAL_PATH: /
+      VIRTUAL_PORT: 7337
+      PORT: 7337
+      AWS_EMF_ENVIRONMENT: Local
+      NODE_ENV: development
+      REDIS_HOST: redis
+      USE_SINGLE_INSTANCE_CACHE: true
+      MOCK_VIRUS_SCAN_ENABLED: true
+      MOCK_VIRUS_RESULT_DELAY: 3
+      SQS_ENDPOINT: http://floci:4566
+      SQS_SCAN_RESULTS: http://floci:4566/000000000000/cdp-clamav-results
+      SQS_SCAN_RESULTS_CALLBACK: http://floci:4566/000000000000/cdp-uploader-scan-results-callback.fifo
+      SQS_DOWNLOAD_REQUESTS: http://floci:4566/000000000000/cdp-uploader-download-requests
+      SQS_MOCK_CLAMAV: http://floci:4566/000000000000/mock-clamav
+      S3_ENDPOINT: http://floci:4566
+    networks:
+      - cdp-tenant
 
   ################################################################################
 
@@ -41,7 +98,7 @@ services:
       floci:
         condition: service_healthy
       mongodb:
-        condition: service_started
+        condition: service_healthy
     env_file:
       - 'compose/aws.env'
     environment:
@@ -50,7 +107,7 @@ services:
       REFERENCE_DATA_API_URL: ${REFERENCE_DATA_API_URL:-}
       COMMODITIES_PATH: ${COMMODITIES_PATH:-}
 
-      MONGO_URI: mongodb://mongodb:27017
+      MONGO_URI: mongodb://mongodb:27017/?replicaSet=rs0
 
       # AWS (via Floci) - endpoint must use Docker service name, not localhost
       AWS_ENDPOINT_URL: http://floci:4566
