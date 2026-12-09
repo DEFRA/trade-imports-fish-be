@@ -74,7 +74,11 @@ public class NotificationSubmissionService {
             "statements", statements);
         var query = NotificationService.ownedDraft(id, request.organisationId())
             .addCriteria(Criteria.where("concurrencyToken").is(draft.getConcurrencyToken()));
-        draft.setNotification(draft.getNotification().withDeclaration(declaration));
+        var existingImporter = draft.getNotification().importer();
+        Map<String, Object> importer = existingImporter == null ? new HashMap<>() : new HashMap<>(existingImporter);
+        importer.put("name", request.importer().name());
+        importer.put("email", request.importer().email());
+        draft.setNotification(draft.getNotification().withSubmission(importer, declaration));
         draft.setConcurrencyToken(Math.incrementExact(draft.version()));
         draft.setStatus(NotificationStatus.SUBMITTED);
         draft.setSubmittedAt(submittedAt);
@@ -89,6 +93,7 @@ public class NotificationSubmissionService {
         }
 
         var update = new Update()
+            .set("notification.importer", importer)
             .set("notification.declaration", declaration)
             .set("concurrencyToken", draft.version())
             .set("status", draft.getStatus())
@@ -120,7 +125,10 @@ public class NotificationSubmissionService {
             return false;
         }
         var saved = current.getNotification().declaration();
-        return saved != null
+        var importer = current.getNotification().importer();
+        return saved != null && importer != null
+            && request.importer().name().equals(importer.get("name"))
+            && request.importer().email().equals(importer.get("email"))
             && request.acceptedByUserId().equals(saved.get("acceptedByUserId"))
             && request.declaration().optionVersion().equals(saved.get("optionVersion"))
             && statements.equals(saved.get("statements"));

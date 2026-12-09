@@ -1,6 +1,6 @@
-# Notification draft API contract
+# Notification API contract
 
-This document records the backend API contract for transport, arrival, country-of-export and commodity details. The POST/GET/PATCH contract is implemented; frontend integration and shared-environment deployment remain separate work.
+This document records the backend contract for saving a draft, submitting its declaration and reading the submitted notification. See [Submission](#submission-fisb-67) for the contact captured for the receipt.
 
 ## Investigated baseline
 
@@ -42,12 +42,14 @@ Schema-defined optional fields may be retained and returned without making them 
 | --- | --- | --- | --- |
 | First save | `POST /notifications` | `201 Created` | `400` invalid request; `409` creation-key conflict |
 | Identical creation replay | `POST /notifications` | `200 OK` | `400` invalid request; `409` creation-key conflict |
-| Read | `GET /notifications/{id}` | `200 OK` | `400` invalid UUID; `404` missing notification |
+| Read an organisation's notification | `GET /notifications/{id}` with `X-Organisation-Id` and optional `status` | `200 OK` | `400` invalid UUID/status or missing header; `404` no matching notification |
 | Save transport mode, arrival, export and/or commodity details | `PATCH /notifications/{id}` | `200 OK` | `400` invalid request; `404` missing notification; `409` ownership/state conflict |
 
 POST requires the existing canonical journey UUID in `Idempotency-Key`. That UUID becomes the notification ID. POST success, including replay, retains `Location: /notifications/{id}`.
 
-GET has no body. PATCH uses the existing UUID in the path and does not use creation idempotency semantics. There is no retained `PUT /notifications/{id}` route and no dedicated transport-update route. Unsupported methods and media types use normal framework behavior (`405` and `415` respectively); no new error handler is part of this change.
+GET has no body. Every GET requires `X-Organisation-Id` from a trusted caller acting for the authenticated viewer. The primary read matches both the ID and organisation, and the status when specified. For a receipt, use `GET /notifications/{id}?status=SUBMITTED`. A draft on this read, another organisation's record and an unknown ID all return `404`. The original signer and the browser's active draft are not part of this read.
+
+PATCH uses the existing UUID in the path and does not use creation idempotency semantics. There is no retained `PUT /notifications/{id}` route and no dedicated transport-update route. Unsupported methods and media types use normal framework behavior (`405` and `415` respectively).
 
 Writes use `Content-Type: application/json`; successes use `application/json`. Existing `400`, `404` and `409` errors retain the `application/problem+json` contract and existing trace-ID behavior. Bean-validation failures retain the field-error map, using nested paths such as `notification.transport.mode`. Unexpected persistence failures retain existing server-error behavior; they must not become successful saves.
 
@@ -138,7 +140,7 @@ PATCH returns `200 OK` with:
 }
 ```
 
-`GET /notifications/8d2804a9-4bf1-4e31-b89a-bf609df32873` returns `200 OK` with this current representation, including any other stored schema-defined sections and fields.
+`GET /notifications/8d2804a9-4bf1-4e31-b89a-bf609df32873` with `X-Organisation-Id: importer` returns `200 OK` with this current representation, including any other stored schema-defined sections and fields.
 
 Repeating the original POST returns `200 OK`, the same Location and the **first-save response above**, including `AIR_FREIGHT` and `updatedAt` equal to `createdAt`. It does not revert the stored `ROAD_VEHICLE`. Reusing the key with `ROAD_VEHICLE` or another organisation returns `409`, because replay comparison uses the original request, not current content.
 
@@ -382,15 +384,30 @@ FISB-75 extends `PATCH /notifications/{id}` with `notification.commodities`. Sup
 
 ## Submission (FISB-67)
 
-`POST /notifications/{id}/submit` submits an existing draft. It does not create or patch the draft's answers. The JSON body contains `organisationId`, `acceptedByUserId`, the integer `concurrencyToken` returned for the version shown to the user, and `declaration`. New submissions require `"optionVersion": "v1"` and exactly one accepted statement: `{ "code": "IMPORT_NOTIFICATION_DECLARATION", "accepted": true }`. The frontend server supplies the organisation and signer from its authenticated session, not from form fields.
+`POST /notifications/{id}/submit` submits an existing draft. It does not create or patch the draft's answers. The frontend server supplies the organisation, its contact and the signer from verified identity data, not from browser form fields. For example:
+
+```json
+{
+  "organisationId": "test-org-north-quay-seafood",
+  "acceptedByUserId": "test-user-importer-north-quay",
+  "importer": { "name": "North Quay Seafood Ltd", "email": "north-quay-seafood@example.com" },
+  "concurrencyToken": 2,
+  "declaration": {
+    "optionVersion": "v1",
+    "statements": [{ "code": "IMPORT_NOTIFICATION_DECLARATION", "accepted": true }]
+  }
+}
+```
+
+`concurrencyToken` must be the integer version shown to the signer. `importer.name` and `importer.email` must be non-blank strings, with a valid email address. These are the organisation's details, not the signer's. The version and sole accepted statement above are required.
 
 - New drafts start at version `0`. Drafts stored without a token are returned as version `0` until their next save. A successful PATCH (including an unchanged answer) and a successful submission each increment the version atomically. A creation replay still returns the original draft at version `0` while the record is a draft.
 - The backend validates the proposed canonical record against the [submitted JSON Schema](../src/main/resources/schemas/fis-notification-submitted.schema.json), including formats. The positive declaration is an additional submission rule. There is no new time-window check on the saved expected arrival.
-- One guarded update writes `notification.declaration`, the server-set `acceptedAt` and `submittedAt`, `updatedAt`, the new version and `SUBMITTED` status. It preserves the other answers, identity and reference. No separate `receivedAt` is set in this increment. A failed operation does not record acceptance or change the draft.
+- One guarded update saves `notification.importer.name` and `.email` alongside the declaration, server-set acceptance and submission times, `updatedAt`, incremented version and `SUBMITTED` status. It preserves other importer fields, answers, identity and reference. A failed operation does not record acceptance or change the draft. No email is sent by this operation.
 
 | Result | Response |
 | --- | --- |
-| Submitted, or same organisation, signer, reviewed version and declaration retried | `200` with the current canonical `SUBMITTED` record; timestamps and version do not change on replay |
+| Submitted, or same organisation, contact, signer, reviewed version and declaration retried | `200` with the canonical `SUBMITTED` record; contact, timestamps and version do not change on replay |
 | Malformed request or unapproved declaration | `400` problem detail |
 | Notification not found | `404` problem detail |
 | Different organisation, invalid state, stale version or conflicting retry | `409` problem detail |
@@ -398,6 +415,6 @@ FISB-75 extends `PATCH /notifications/{id}` with `notification.commodities`. Sup
 
 `GET /notifications/{id}` reads from the primary so it returns the saved submission without waiting for secondary replication. Ordinary draft PATCH cannot edit it.
 
-The submit route is always registered and needs no submission-specific configuration. Deploy matching declaration versions in the frontend and backend. Restrict access to the deployed API to trusted callers: the route checks the organisation assertion but does not independently authenticate the signer. All backend instances must advance the draft version.
+Deploy matching frontend and backend versions: old callers do not send the required read header or submission contact. The frontend expects the contact in every submitted record; this change does not backfill older data or persist the frontend's example document list. Restrict the backend to trusted callers: the organisation assertion is not independent authentication. The submit route is always registered and all backend instances must advance the draft version.
 
 The HTTP integration tests use the standard submission contract without overrides. They create drafts and save arrival, export/CHED and commodity details through the API before submitting EU and rest-of-world notifications. They check that stale versions are rejected and saved answers survive submission unchanged. Import agent rollout is out of scope.

@@ -18,11 +18,13 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import uk.gov.defra.trade.imports.fish.be.controller.dto.NotificationResponse;
 import uk.gov.defra.trade.imports.fish.be.controller.dto.PatchNotificationRequest;
 import uk.gov.defra.trade.imports.fish.be.controller.dto.SaveNotificationRequest;
+import uk.gov.defra.trade.imports.fish.be.domain.NotificationStatus;
 import uk.gov.defra.trade.imports.fish.be.service.NotificationService;
 
 @RestController
@@ -49,11 +51,12 @@ public class NotificationController {
     }
 
     @GetMapping("/{id}")
-    @Operation(summary = "Get a notification")
+    @Operation(summary = "Get the owning organisation's notification, optionally restricted to a status")
     @ApiResponse(responseCode = "404", description = "Notification not found")
     @Timed("controller.getNotification.time")
-    public NotificationResponse findById(@PathVariable UUID id) {
-        return NotificationResponse.from(service.findById(id));
+    public NotificationResponse findById(@PathVariable UUID id, @RequestHeader("X-Organisation-Id") String organisationId,
+        @RequestParam(required = false) NotificationStatus status) {
+        return NotificationResponse.from(service.findById(id, organisationId, status));
     }
 
     @PatchMapping(value = "/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)

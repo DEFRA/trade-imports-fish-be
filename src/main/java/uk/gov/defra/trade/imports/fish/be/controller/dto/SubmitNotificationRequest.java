@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import com.fasterxml.jackson.databind.deser.std.StdScalarDeserializer;
 import com.fasterxml.jackson.databind.exc.MismatchedInputException;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
@@ -17,9 +18,15 @@ import java.util.List;
 public record SubmitNotificationRequest(
     @NotBlank @JsonDeserialize(using = StrictStringDeserializer.class) String organisationId,
     @NotBlank @JsonDeserialize(using = StrictStringDeserializer.class) String acceptedByUserId,
+    @Valid @NotNull Importer importer,
     @NotNull @PositiveOrZero @JsonDeserialize(using = StrictIntegerDeserializer.class) Integer concurrencyToken,
     @Valid @NotNull Declaration declaration
 ) {
+    public record Importer(
+        @NotBlank @JsonDeserialize(using = StrictStringDeserializer.class) String name,
+        @NotBlank @Email @JsonDeserialize(using = StrictStringDeserializer.class) String email
+    ) {}
+
     public record Declaration(
         @NotBlank @JsonDeserialize(using = StrictStringDeserializer.class) String optionVersion,
         @NotEmpty List<@NotNull @Valid Statement> statements
