@@ -1,13 +1,12 @@
 package uk.gov.defra.trade.imports.fish.be.configuration;
 
 import jakarta.annotation.PostConstruct;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.context.annotation.Configuration;
-
 import java.net.InetSocketAddress;
 import java.net.ProxySelector;
 import java.net.URI;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Configuration;
 
 /**
  * Configures HTTP proxy for all outbound HTTP/HTTPS requests.

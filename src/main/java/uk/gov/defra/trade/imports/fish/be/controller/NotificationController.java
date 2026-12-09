@@ -12,16 +12,17 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import uk.gov.defra.trade.imports.fish.be.controller.dto.NotificationResponse;
 import uk.gov.defra.trade.imports.fish.be.controller.dto.PatchNotificationRequest;
 import uk.gov.defra.trade.imports.fish.be.controller.dto.SaveNotificationRequest;
-import uk.gov.defra.trade.imports.fish.be.controller.dto.NotificationResponse;
 import uk.gov.defra.trade.imports.fish.be.service.NotificationService;
 
 @RestController
@@ -56,18 +57,21 @@ public class NotificationController {
     }
 
     @PatchMapping(value = "/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)
-    @Operation(summary = "Patch a draft's transport mode, arrival and/or export details",
+    @Operation(summary = "Patch a draft's transport mode, arrival and/or export details or commodity details",
         description = "Accepts an organisationId ownership assertion and at least one writable notification section. "
             + "Arrival must be complete (portOfEntry, expectedArrivalDate as YYYY-MM-DD and "
             + "expectedArrivalTime as HH:mm, both UK local time). The server derives arrival.expectedArrivalAt; "
             + "an arrival that does not exist in UK time or is in the past is rejected. "
             + "Country of export and CHED reference must be supplied together when a CHED is required; "
-            + "exportRegion is derived by the server. Preserves omitted fields recursively. "
+            + "exportRegion is derived by the server. Commodities list, if present, must contain at least one commodity; "
+            + "Each commodity must have at least one species and all required fields completed. "
+            + "Codes must match reference data, with one entry per commodity and one per species within it. "
             + "Only DRAFT notifications can be updated.")
     @ApiResponse(responseCode = "200", description = "Draft updated")
     @ApiResponse(responseCode = "400", description = "Invalid input")
     @ApiResponse(responseCode = "404", description = "Notification not found")
     @ApiResponse(responseCode = "409", description = "Organisation or status conflict")
+    @ApiResponse(responseCode = "503", description = "Commodity reference data unavailable")
     @Timed("controller.updateNotification.time")
     public NotificationResponse update(@PathVariable UUID id, @Valid @RequestBody PatchNotificationRequest request) {
         return NotificationResponse.from(service.update(id, request));

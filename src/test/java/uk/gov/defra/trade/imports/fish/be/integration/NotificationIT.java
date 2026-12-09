@@ -1,35 +1,45 @@
 package uk.gov.defra.trade.imports.fish.be.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static uk.gov.defra.trade.imports.fish.be.NotificationSchemaAssertions.assertAggregate;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static uk.gov.defra.trade.imports.fish.be.NotificationSchemaAssertions.assertAggregate;
 
-import com.jayway.jsonpath.JsonPath;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.jayway.jsonpath.JsonPath;
 import com.mongodb.ConnectionString;
+import com.sun.net.httpserver.HttpServer;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Date;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.stream.Stream;
+import org.assertj.core.api.SoftAssertions;
+import org.bson.Document;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Primary;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.http.MediaType;
@@ -39,7 +49,8 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.containers.MongoDBContainer;
 import org.testcontainers.utility.DockerImageName;
-import uk.gov.defra.trade.imports.fish.be.domain.Notification;
+
+import uk.gov.defra.trade.imports.fish.be.domain.NotificationAggregate;
 import uk.gov.defra.trade.imports.fish.be.domain.repository.NotificationRepository;
 
 @ExtendWith(OutputCaptureExtension.class)
@@ -47,14 +58,28 @@ import uk.gov.defra.trade.imports.fish.be.domain.repository.NotificationReposito
 @AutoConfigureMockMvc
 @ActiveProfiles("integration-test")
 class NotificationIT {
+    private static final String COMMODITY_REFERENCE_DATA = """
+        [
+          {"code":"03021400","name":"Atlantic salmon","species":[
+            {"faoCode":"SAL","commonName":"Atlantic salmon","scientificName":"Salmo salar"}]},
+          {"code":"03025100","name":"Fresh cod","species":[
+            {"faoCode":"COD","commonName":"Atlantic cod"}]},
+          {"code":"03024400","name":"Mackerel","species":[
+            {"faoCode":"MAC","commonName":"Atlantic mackerel","scientificName":"Scomber scombrus"},
+            {"faoCode":"MAS","commonName":"Chub mackerel","scientificName":"Scomber japonicus"}]},
+          {"code":"03019985","name":"Other fish","species":[
+            {"faoCode":"YFM","commonName":"Corkwing wrasse","scientificName":"Symphodus melops"}]}
+        ]
+        """;
     private static MongoDBContainer mongoContainer;
+    private static HttpServer referenceDataServer;
     @Autowired private MockMvc mockMvc;
     @Autowired private NotificationRepository repository;
     @Autowired private MongoTemplate mongoTemplate;
     @Autowired private MeterRegistry meterRegistry;
 
     @DynamicPropertySource
-    static void mongoProperties(DynamicPropertyRegistry registry) {
+    static void testDependencies(DynamicPropertyRegistry registry) throws IOException {
         String uri = System.getProperty("test.mongodb.uri");
         String database;
         if (uri == null) {
@@ -73,10 +98,26 @@ class NotificationIT {
         registry.add("spring.data.mongodb.uri", () -> mongoUri);
         registry.add("spring.data.mongodb.database", () -> mongoDatabase);
         registry.add("spring.data.mongodb.ssl.enabled", () -> false);
+
+        referenceDataServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        referenceDataServer.createContext("/commodities", exchange -> {
+            try (exchange) {
+                byte[] body = COMMODITY_REFERENCE_DATA.getBytes(StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().set("Content-Type", MediaType.APPLICATION_JSON_VALUE);
+                exchange.sendResponseHeaders(200, body.length);
+                exchange.getResponseBody().write(body);
+            }
+        });
+        referenceDataServer.start();
+        registry.add("reference-data.api-url", () -> "http://127.0.0.1:" + referenceDataServer.getAddress().getPort());
+        registry.add("reference-data.commodities-path", () -> "/commodities");
     }
 
     @AfterAll
-    static void stopMongoContainer() {
+    static void stopTestDependencies() {
+        if (referenceDataServer != null) {
+            referenceDataServer.stop(0);
+        }
         if (mongoContainer != null) {
             mongoContainer.stop();
         }
@@ -185,6 +226,156 @@ class NotificationIT {
         var notification = stored.get("notification", org.bson.Document.class);
         assertThat(notification).containsEntry("countryOfExport", "FR").containsEntry("exportRegion", "EU")
             .doesNotContainKey("ched");
+    }
+
+    @Test
+    void patchesCommoditiesAndReadsBackReferenceNamesAndDeclaredWeights() throws Exception {
+        String id = UUID.randomUUID().toString();
+        assertThat(create(id)).isEqualTo(201);
+        String submitted = """
+            [{
+              "commodityCode":"03024400","description":"Client description",
+              "species":[
+                {"speciesCode":"MAC","commonName":"Client common name","scientificName":"Client scientific name",
+                 "netWeightKg":12.5,"netFisheryProductWeightKg":10.25},
+                {"speciesCode":"MAS","netWeightKg":2.25}
+              ],
+              "totalNetWeightKg":14.75,"totalNetFisheryProductWeightKg":10.25
+            }]
+            """;
+
+        String patched = mockMvc.perform(patch("/notifications/{id}", id).contentType(MediaType.APPLICATION_JSON)
+                .content(commoditiesPatch(submitted)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.notification.transport.mode").value("VESSEL"))
+            .andReturn().getResponse().getContentAsString();
+        assertAggregate(patched);
+
+        String read = mockMvc.perform(get("/notifications/{id}", id)).andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        assertAggregate(read);
+
+        var mapper = new ObjectMapper();
+        var persisted = mapper.readTree(read);
+        assertThat(persisted.at("/notification/commodities")).isEqualTo(mapper.readTree("""
+            [{
+              "commodityCode":"03024400","description":"Mackerel",
+              "species":[
+                {"speciesCode":"MAC","commonName":"Atlantic mackerel","scientificName":"Scomber scombrus",
+                 "netWeightKg":12.5,"netFisheryProductWeightKg":10.25},
+                {"speciesCode":"MAS","commonName":"Chub mackerel","scientificName":"Scomber japonicus",
+                 "netWeightKg":2.25}
+              ],
+              "totalNetWeightKg":14.75,"totalNetFisheryProductWeightKg":10.25
+            }]
+            """));
+        assertThat(persisted).isEqualTo(mapper.readTree(patched));
+    }
+
+    @Test
+    void savesSpeciesWhenReferenceDataHasNoScientificName() throws Exception {
+        String id = UUID.randomUUID().toString();
+        assertThat(create(id)).isEqualTo(201);
+        String submitted = """
+            [{"commodityCode":"03025100",
+              "species":[{"speciesCode":"COD","scientificName":"Client scientific name","netWeightKg":300.0}],
+              "totalNetWeightKg":300.0}]
+            """;
+        String patched = mockMvc.perform(patch("/notifications/{id}", id).contentType(MediaType.APPLICATION_JSON)
+                .content(commoditiesPatch(submitted)))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+
+        String read = mockMvc.perform(get("/notifications/{id}", id)).andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        var mapper = new ObjectMapper();
+        var saved = mapper.readTree(read);
+        assertThat(saved.at("/notification/commodities")).isEqualTo(mapper.readTree("""
+            [{"commodityCode":"03025100","description":"Fresh cod",
+              "species":[{"speciesCode":"COD","commonName":"Atlantic cod","netWeightKg":300.0}],
+              "totalNetWeightKg":300.0}]
+            """));
+        assertThat(saved).isEqualTo(mapper.readTree(patched));
+        assertAggregate(read);
+
+        var stored = mongoTemplate.getCollection("notifications").find(new Document("_id", id)).first();
+        var species = stored.get("notification", Document.class).getList("commodities", Document.class)
+            .getFirst().getList("species", Document.class).getFirst();
+        assertThat(species).doesNotContainKey("scientificName");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("invalidCommodityUpdates")
+    void rejectsInvalidCommodityUpdateWithoutChangingNotification(
+        String scenario, String commodities, String errorPath) throws Exception {
+        String id = UUID.randomUUID().toString();
+        assertThat(create(id)).isEqualTo(201);
+        String original = mockMvc.perform(patch("/notifications/{id}", id).contentType(MediaType.APPLICATION_JSON)
+                .content(commoditiesPatch("[" + salmonCommodity("03021400", salmonSpecies("SAL", 456), 456) + "]")))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+
+        var rejected = mockMvc.perform(patch("/notifications/{id}", id).contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"organisationId":"represented-importer","notification":{
+                      "transport":{"mode":"AIR_FREIGHT"},"commodities":%s}}
+                    """.formatted(commodities)))
+            .andReturn().getResponse();
+        String read = mockMvc.perform(get("/notifications/{id}", id)).andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        var mapper = new ObjectMapper();
+        var errors = mapper.readTree(rejected.getContentAsString()).path("errors");
+        var actual = mapper.readTree(read);
+        var expected = mapper.readTree(original);
+        SoftAssertions.assertSoftly(softly -> {
+            softly.assertThat(rejected.getStatus()).as("PATCH status").isEqualTo(400);
+            softly.assertThat(errors.has(errorPath)).as("validation error at %s", errorPath).isTrue();
+            softly.assertThat(actual).as("notification after rejected PATCH").isEqualTo(expected);
+        });
+    }
+
+    private static Stream<Arguments> invalidCommodityUpdates() {
+        String salmon = salmonCommodity("03021400", salmonSpecies("SAL", 456), 456);
+        return Stream.of(
+            Arguments.of("unknown commodity", "[" + salmonCommodity("00000000", salmonSpecies("SAL", 456), 456) + "]",
+                "notification.commodities[0].commodityCode"),
+            Arguments.of("unknown species", "[" + salmonCommodity("03021400", salmonSpecies("ZZQ", 456), 456) + "]",
+                "notification.commodities[0].species[0].speciesCode"),
+            Arguments.of("valid species followed by an invalid one",
+                "[" + salmonCommodity("03021400", salmonSpecies("SAL", 100) + "," + salmonSpecies("ZZQ", 123), 223) + "]",
+                "notification.commodities[0].species[1].speciesCode"),
+            Arguments.of("species listed only for another commodity", "[" + salmonCommodity("03021400", """
+                {"speciesCode":"YFM","commonName":"Corkwing wrasse","scientificName":"Symphodus melops",
+                 "netWeightKg":456}
+                """, 456) + "]", "notification.commodities[0].species[0].speciesCode"),
+            Arguments.of("duplicate species",
+                "[" + salmonCommodity("03021400", salmonSpecies("SAL", 456) + "," + salmonSpecies("SAL", 123), 579) + "]",
+                "notification.commodities[0].species[1].speciesCode"),
+            Arguments.of("duplicate species with mixed case and spaces",
+                "[" + salmonCommodity("03021400", salmonSpecies("SAL", 456) + "," + salmonSpecies(" sal ", 123), 579) + "]",
+                "notification.commodities[0].species[1].speciesCode"),
+            Arguments.of("duplicate commodity in separate rows", "[" + salmon + ","
+                + salmonCommodity(" 03021400 ", salmonSpecies("SAL", 123), 123) + "]",
+                "notification.commodities[1].commodityCode"),
+            Arguments.of("valid commodity followed by an invalid one", "[" + salmon + ","
+                + salmonCommodity("00000000", salmonSpecies("SAL", 123), 123) + "]",
+                "notification.commodities[1].commodityCode"));
+    }
+
+    private static String salmonSpecies(String code, int weight) {
+        return """
+            {"speciesCode":"%s","commonName":"Atlantic salmon","scientificName":"Salmo salar","netWeightKg":%d}
+            """.formatted(code, weight);
+    }
+
+    private static String salmonCommodity(String commodityCode, String species, int totalWeight) {
+        return """
+            {"commodityCode":"%s","description":"Atlantic salmon","species":[%s],"totalNetWeightKg":%d}
+            """.formatted(commodityCode, species, totalWeight);
+    }
+
+    private static String commoditiesPatch(String commodities) {
+        return """
+            {"organisationId":"represented-importer","notification":{"commodities":%s}}
+            """.formatted(commodities);
     }
 
     @Test
@@ -429,7 +620,7 @@ class NotificationIT {
         assertThat(stored.get("updatedAt")).isInstanceOf(Date.class);
         assertThat(output.toString()).contains(traceId).contains("Created draft notification");
 
-        Notification duplicate = repository.findById(id).orElseThrow();
+        NotificationAggregate duplicate = repository.findById(id).orElseThrow();
         duplicate.setId(UUID.randomUUID().toString());
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> repository.insert(duplicate))
             .isInstanceOf(DuplicateKeyException.class);

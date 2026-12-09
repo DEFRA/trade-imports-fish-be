@@ -1,6 +1,6 @@
 # Notification draft API contract
 
-This document records the backend API contract for transport, arrival and country-of-export details. The POST/GET/PATCH contract is implemented; frontend integration and shared-environment deployment remain separate work.
+This document records the backend API contract for transport, arrival, country-of-export and commodity details. The POST/GET/PATCH contract is implemented; frontend integration and shared-environment deployment remain separate work.
 
 ## Investigated baseline
 
@@ -43,7 +43,7 @@ Schema-defined optional fields may be retained and returned without making them 
 | First save | `POST /notifications` | `201 Created` | `400` invalid request; `409` creation-key conflict |
 | Identical creation replay | `POST /notifications` | `200 OK` | `400` invalid request; `409` creation-key conflict |
 | Read | `GET /notifications/{id}` | `200 OK` | `400` invalid UUID; `404` missing notification |
-| Save transport mode, arrival and/or export details | `PATCH /notifications/{id}` | `200 OK` | `400` invalid request; `404` missing notification; `409` ownership/state conflict |
+| Save transport mode, arrival, export and/or commodity details | `PATCH /notifications/{id}` | `200 OK` | `400` invalid request; `404` missing notification; `409` ownership/state conflict; `503` commodity reference data unavailable |
 
 POST requires the existing canonical journey UUID in `Idempotency-Key`. That UUID becomes the notification ID. POST success, including replay, retains `Location: /notifications/{id}`.
 
@@ -368,3 +368,24 @@ FISB-74 extends `PATCH /notifications/{id}` with `notification.countryOfExport` 
 
 - `NotificationControllerTest`: malformed country and CHED values, missing country/reference, EU/CHED mismatch, explicit nulls and client-supplied `exportRegion`.
 - `NotificationIT`: rest-of-the-world save and GET, a combined arrival/export-details patch, aggregate-schema validation, and changing to an EU country while confirming the stored CHED is removed.
+
+## Commodity details
+
+FISB-75 extends `PATCH /notifications/{id}` with `notification.commodities`. Supplying a non-empty commodity list replaces the stored list; omitting it leaves the list unchanged.
+
+- Each commodity requires a code, at least one species and `totalNetWeightKg`. Each species requires a code and `netWeightKg`. The species field `netFisheryProductWeightKg` and the commodity field `totalNetFisheryProductWeightKg` are optional.
+- After all selections pass validation, the backend saves the commodity description and species names from the reference records matched by code. Submitted `description`, `commonName` and `scientificName` fields are accepted for compatibility but ignored. If the reference record has no scientific name, the field is omitted from storage and responses.
+- Weight values must be JSON numbers; quoted numeric strings are rejected.
+- All four weight fields must be finite when provided. Species weights must be positive; commodity totals must be non-negative and match the corresponding sum of declared species weights.
+- A value that overflows to infinity (for example, `1e309`) returns `400` with a nested field error before any data is saved.
+- Commodity codes must exist in reference data and each species code must be listed under the submitted commodity code. Codes are compared after trimming and ignoring case. Each commodity code may appear once in the list, and each species code may appear once per commodity. Invalid or duplicate codes return `400` with a nested field error and leave the notification unchanged.
+
+### Commodity reference data
+
+Set `REFERENCE_DATA_API_URL` and `COMMODITIES_PATH` to the same values as the importer frontend. On the first PATCH that needs commodity reference data, the backend sends a GET to the path resolved against the base URL, with a 10-second timeout and no redirects. It validates the response before caching it in memory for the life of the process. Concurrent requests share the load, and a failed load is retried by a subsequent request.
+
+Only when `ENVIRONMENT` is explicitly set to `local`, `dev`, `test`, `perf-test` or `ext-test` does a missing configuration, failed fetch or invalid response fall back to the bundled seed and log a warning. In all other environments, including when `ENVIRONMENT` is unset, PATCH requests that need unavailable reference data return `503` without writing. PATCH requests that omit commodities do not load reference data.
+
+The bundled [seed](../src/main/resources/reference-data/commodities.json) retains the commodity and species fields used for code validation and name lookup from the [Defra importer frontend seed at `cff57c8`](https://github.com/DEFRA/trade-imports-fish-importer-fe/blob/cff57c8b64ee39d8b26ec45e0f1350b140ca2b61/src/server/services/reference-data/commodities.json), under the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/). Keep it aligned when updating the frontend seed.
+
+`NotificationIT` verifies valid writes, including when a scientific name is unavailable, and that PATCH returns `400` without changing any saved fields for unknown codes, invalid pairings and duplicates. `CommodityReferenceDataTest` verifies API precedence, caching, fallback and retry behavior.
