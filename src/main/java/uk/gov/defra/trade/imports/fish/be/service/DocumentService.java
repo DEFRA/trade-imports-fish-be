@@ -1,0 +1,246 @@
+package uk.gov.defra.trade.imports.fish.be.service;
+
+import com.mongodb.ClientSessionOptions;
+import com.mongodb.MongoException;
+import com.mongodb.ReadConcern;
+import com.mongodb.ReadPreference;
+import com.mongodb.TransactionOptions;
+import com.mongodb.WriteConcern;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.bson.Document;
+import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.data.mongodb.core.MongoOperations;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.aggregation.AggregationUpdate;
+import org.springframework.data.mongodb.core.query.Criteria;
+import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
+import org.springframework.stereotype.Service;
+import uk.gov.defra.trade.imports.fish.be.controller.dto.CreateDocumentSetRequest;
+import uk.gov.defra.trade.imports.fish.be.controller.dto.RegisterUploadRequest;
+import uk.gov.defra.trade.imports.fish.be.controller.dto.UploadedFileFields;
+import uk.gov.defra.trade.imports.fish.be.domain.DocumentSet;
+import uk.gov.defra.trade.imports.fish.be.domain.DocumentType;
+import uk.gov.defra.trade.imports.fish.be.domain.FileStatus;
+import uk.gov.defra.trade.imports.fish.be.domain.NotificationAggregate;
+import uk.gov.defra.trade.imports.fish.be.domain.NotificationStatus;
+import uk.gov.defra.trade.imports.fish.be.domain.UploadSession;
+import uk.gov.defra.trade.imports.fish.be.domain.UploadedFile;
+import uk.gov.defra.trade.imports.fish.be.domain.repository.DocumentSetRepository;
+import uk.gov.defra.trade.imports.fish.be.domain.repository.UploadSessionRepository;
+import uk.gov.defra.trade.imports.fish.be.exceptions.ConflictException;
+import uk.gov.defra.trade.imports.fish.be.exceptions.NotFoundException;
+
+@Service
+@RequiredArgsConstructor
+public class DocumentService {
+    private static final String DOCUMENTS_PATH = "notification.documents";
+    private static final TransactionOptions DOCUMENT_SET_TRANSACTION = TransactionOptions.builder()
+        .readConcern(ReadConcern.SNAPSHOT)
+        .readPreference(ReadPreference.primary())
+        .writeConcern(WriteConcern.MAJORITY)
+        .build();
+
+    private final NotificationService notificationService;
+    private final UploadSessionRepository uploadSessions;
+    private final DocumentSetRepository documentSets;
+    private final MongoTemplate mongoTemplate;
+    private final Clock clock;
+
+    public UploadSession register(UUID notificationId, RegisterUploadRequest request) {
+        var notification = findOwnedNotification(notificationId, request.organisationId());
+        var session = new UploadSession(null, notification.getId(), notification.getReference(),
+            request.uploadId(), request.correlationId(), clock.instant());
+        try {
+            return uploadSessions.insert(session);
+        } catch (DuplicateKeyException exception) {
+            throw new ConflictException("An upload session already exists for the uploadId or correlationId");
+        }
+    }
+
+    public boolean createDocumentSet(String uploadId, CreateDocumentSetRequest request) {
+        var files = request.files().stream().map(UploadedFileFields::toDomain).toList();
+        var existing = documentSets.findByUploadId(uploadId);
+        if (existing.isPresent()) {
+            return replay(mongoTemplate, existing.get(), request, files);
+        }
+
+        var session = uploadSessions.findByUploadId(uploadId).orElse(null);
+        var createdAt = clock.instant();
+        if (session == null || session.notificationId() == null || !session.isActiveAt(createdAt)) {
+            // A concurrent create may have committed before the session expired or was removed.
+            var concurrent = documentSets.findByUploadId(uploadId);
+            if (concurrent.isPresent()) {
+                return replay(mongoTemplate, concurrent.get(), request, files);
+            }
+            throw new NotFoundException("No active upload session for uploadId: " + uploadId);
+        }
+        try (var clientSession = mongoTemplate.getMongoDatabaseFactory().getSession(ClientSessionOptions.builder().build())) {
+            var operations = mongoTemplate.withSession(clientSession);
+            return clientSession.withTransaction(
+                () -> insertAndAttach(operations, session, createdAt, request, files), DOCUMENT_SET_TRANSACTION);
+        } catch (DuplicateKeyException exception) {
+            var concurrent = documentSets.findByUploadId(uploadId).orElseThrow(() -> exception);
+            return replay(mongoTemplate, concurrent, request, files);
+        }
+    }
+
+    private boolean insertAndAttach(MongoOperations operations, UploadSession session, Instant createdAt,
+        CreateDocumentSetRequest request, List<UploadedFile> files) {
+        try {
+            var existing = operations.findOne(primaryQuery(Criteria.where("uploadId").is(session.uploadId())),
+                DocumentSet.class);
+            if (existing != null) {
+                return replay(operations, existing, request, files);
+            }
+
+            var draftQuery = primaryQuery(Criteria.where("_id").is(session.notificationId())
+                .and("organisationId").is(request.organisationId())
+                .and("status").is(NotificationStatus.DRAFT));
+            draftQuery.fields().include("reference");
+            var notification = operations.findOne(draftQuery, NotificationAggregate.class);
+            if (notification == null) {
+                if (!operations.exists(primaryQuery(Criteria.where("_id").is(session.notificationId())),
+                    NotificationAggregate.class)) {
+                    throw new NotFoundException("Notification not found with id: " + session.notificationId());
+                }
+                throw new ConflictException("Only a draft belonging to the same organisation can be updated");
+            }
+
+            operations.insert(new DocumentSet(null, session.uploadId(), notification.getReference(),
+                createdAt, request.uploadStatus(), files));
+            appendDocuments(operations, draftQuery, files);
+            return true;
+        } catch (DataAccessException exception) {
+            throw unwrapTransient(exception);
+        }
+    }
+
+    public void removeFile(String uploadId, String fileId, String organisationId) {
+        try (var clientSession = mongoTemplate.getMongoDatabaseFactory().getSession(ClientSessionOptions.builder().build())) {
+            var operations = mongoTemplate.withSession(clientSession);
+            clientSession.withTransaction(() -> {
+                detachFile(operations, uploadId, fileId, organisationId);
+                return null;
+            }, DOCUMENT_SET_TRANSACTION);
+        }
+    }
+
+    private void detachFile(MongoOperations operations, String uploadId, String fileId, String organisationId) {
+        try {
+            var set = operations.findOne(primaryQuery(Criteria.where("uploadId").is(uploadId)), DocumentSet.class);
+            if (set == null) {
+                throw new NotFoundException("No document set for uploadId: " + uploadId);
+            }
+            var file = set.files().stream().filter(candidate -> fileId.equals(candidate.fileId())).findFirst()
+                .orElseThrow(() -> new NotFoundException("No file " + fileId + " in document set " + uploadId));
+
+            var reference = set.notificationReferenceNumber();
+            var draftCriteria = Criteria.where("reference").is(reference)
+                .and("organisationId").is(organisationId).and("status").is(NotificationStatus.DRAFT);
+            if (!operations.exists(primaryQuery(draftCriteria), NotificationAggregate.class)) {
+                throw draftUnavailable(operations, reference);
+            }
+
+            if (file.deletedAt() != null) {
+                return;
+            }
+
+            var removed = operations.updateFirst(
+                primaryQuery(Criteria.where("_id").is(set.id())
+                    .and("files").elemMatch(Criteria.where("fileId").is(fileId).and("deletedAt").isNull())),
+                new Update().set("files.$.deletedAt", clock.instant()), DocumentSet.class);
+            if (removed.getModifiedCount() != 1) {
+                throw new NotFoundException("No file " + fileId + " in document set " + uploadId);
+            }
+            if (file.fileStatus() == FileStatus.COMPLETE) {
+                var detached = operations.updateFirst(primaryQuery(draftCriteria),
+                    new Update().pull(DOCUMENTS_PATH, new Document("documentId", fileId)).currentDate("updatedAt"),
+                    NotificationAggregate.class);
+                if (detached.getMatchedCount() != 1) {
+                    throw new ConflictException("Only a draft belonging to the same organisation can be updated");
+                }
+            }
+        } catch (DataAccessException exception) {
+            throw unwrapTransient(exception);
+        }
+    }
+
+    private RuntimeException draftUnavailable(MongoOperations operations, String reference) {
+        var query = primaryQuery(Criteria.where("reference").is(reference));
+        query.fields().include("organisationId");
+        var notification = operations.findOne(query, NotificationAggregate.class);
+        if (notification == null) {
+            return new NotFoundException("Notification not found with reference: " + reference);
+        }
+        return new ConflictException("Only a draft belonging to the same organisation can be updated");
+    }
+
+    // The driver retries labelled transaction failures, which Spring wraps during CRUD operations.
+    private static RuntimeException unwrapTransient(DataAccessException exception) {
+        if (exception.getCause() instanceof MongoException cause
+            && cause.hasErrorLabel(MongoException.TRANSIENT_TRANSACTION_ERROR_LABEL)) {
+            return cause;
+        }
+        return exception;
+    }
+
+    private void appendDocuments(MongoOperations operations, Query draftQuery, List<UploadedFile> files) {
+        var documentIds = files.stream().filter(file -> file.fileStatus() == FileStatus.COMPLETE)
+            .map(UploadedFile::fileId).toList();
+        if (documentIds.isEmpty()) {
+            return;
+        }
+
+        var documents = documentIds.stream()
+            .map(id -> new Document("documentId", id).append("documentType", DocumentType.CATCH_CERTIFICATE.name()))
+            .toList();
+        var append = AggregationUpdate.from(List.of(context -> new Document("$set",
+            new Document(DOCUMENTS_PATH, new Document("$concatArrays", List.of(
+                new Document("$ifNull", List.of("$" + DOCUMENTS_PATH, List.of())),
+                new Document("$literal", documents))))
+                .append("updatedAt", "$$NOW"))));
+
+        draftQuery.addCriteria(Criteria.where(DOCUMENTS_PATH + ".documentId").nin(documentIds));
+        var result = operations.updateFirst(draftQuery, append, NotificationAggregate.class);
+        if (result.getMatchedCount() != 1) {
+            throw new ConflictException("A document ID is already attached to the notification");
+        }
+    }
+
+    private boolean replay(MongoOperations operations, DocumentSet existing, CreateDocumentSetRequest request,
+        List<UploadedFile> files) {
+        var reference = existing.notificationReferenceNumber();
+        var query = primaryQuery(Criteria.where("reference").is(reference));
+        query.fields().include("organisationId");
+        var notification = operations.findOne(query, NotificationAggregate.class);
+        if (notification == null) {
+            throw new NotFoundException("Notification not found with reference: " + reference);
+        }
+        if (!request.organisationId().equals(notification.getOrganisationId())) {
+            throw new ConflictException("Notification belongs to another organisation");
+        }
+        var storedFiles = existing.files().stream().map(UploadedFile::withoutDeletion).toList();
+        if (existing.uploadStatus() != request.uploadStatus() || !storedFiles.equals(files)) {
+            throw new ConflictException("Upload already has a document set with different results");
+        }
+        return false;
+    }
+
+    private static Query primaryQuery(Criteria criteria) {
+        return Query.query(criteria).withReadPreference(ReadPreference.primary());
+    }
+
+    private NotificationAggregate findOwnedNotification(UUID notificationId, String organisationId) {
+        var notification = notificationService.findById(notificationId);
+        if (!notification.getOrganisationId().equals(organisationId)) {
+            throw new ConflictException("Notification belongs to another organisation");
+        }
+        return notification;
+    }
+}
