@@ -285,8 +285,8 @@ class NotificationControllerTest {
     void readsIncompleteCanonicalDraftWithoutRequiringTransport() throws Exception {
         NotificationAggregate draft = notification();
         draft.setNotification(new Notification(null));
-        when(service.findById(id)).thenReturn(draft);
-        String response = mvc.perform(get("/notifications/{id}", id))
+        when(service.findById(id, "importer", null)).thenReturn(draft);
+        String response = mvc.perform(get("/notifications/{id}", id).header("X-Organisation-Id", "importer"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.notification").isMap())
             .andExpect(jsonPath("$.notification.transport").doesNotExist())
@@ -523,7 +523,7 @@ class NotificationControllerTest {
         mvc.perform(post("/notifications").header("Idempotency-Key", "invalid")
                 .contentType(MediaType.APPLICATION_JSON).content(validBody()))
             .andExpect(status().isBadRequest());
-        mvc.perform(get("/notifications/invalid")).andExpect(status().isBadRequest());
+        mvc.perform(get("/notifications/invalid").header("X-Organisation-Id", "importer")).andExpect(status().isBadRequest());
         verifyNoInteractions(service);
     }
 
@@ -542,7 +542,7 @@ class NotificationControllerTest {
         mvc.perform(post("/notifications").header("Idempotency-Key", uuid)
                 .contentType(MediaType.APPLICATION_JSON).content(validBody()))
             .andExpect(status().isBadRequest()).andExpect(jsonPath("$.title").value("Validation Error"));
-        mvc.perform(get("/notifications/{id}", uuid)).andExpect(status().isBadRequest());
+        mvc.perform(get("/notifications/{id}", uuid).header("X-Organisation-Id", "importer")).andExpect(status().isBadRequest());
         mvc.perform(patch("/notifications/{id}", uuid).contentType(MediaType.APPLICATION_JSON).content(validBody()))
             .andExpect(status().isBadRequest());
         verifyNoInteractions(service);
@@ -550,16 +550,16 @@ class NotificationControllerTest {
 
     @Test
     void upperCaseCanonicalUuidIsAccepted() throws Exception {
-        when(service.findById(id)).thenReturn(notification());
-        mvc.perform(get("/notifications/{id}", id.toString().toUpperCase()))
+        when(service.findById(id, "importer", null)).thenReturn(notification());
+        mvc.perform(get("/notifications/{id}", id.toString().toUpperCase()).header("X-Organisation-Id", "importer"))
             .andExpect(status().isOk());
     }
 
     @Test
     void readsAndUpdatesExistingDraft() throws Exception {
-        when(service.findById(id)).thenReturn(notification());
+        when(service.findById(id, "importer", null)).thenReturn(notification());
         when(service.update(any(), any())).thenReturn(notification());
-        mvc.perform(get("/notifications/{id}", id)).andExpect(status().isOk())
+        mvc.perform(get("/notifications/{id}", id).header("X-Organisation-Id", "importer")).andExpect(status().isOk())
             .andExpect(jsonPath("$.reference").value("GBN-FIS-26-AXN04"));
         mvc.perform(patch("/notifications/{id}", id).contentType(MediaType.APPLICATION_JSON).content(validBody()))
             .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(id.toString()));
@@ -567,8 +567,8 @@ class NotificationControllerTest {
 
     @Test
     void missingDraftAndConflictsUseExistingProblemDetails() throws Exception {
-        when(service.findById(id)).thenThrow(new NotFoundException("Missing draft"));
-        mvc.perform(get("/notifications/{id}", id)).andExpect(status().isNotFound());
+        when(service.findById(id, "importer", null)).thenThrow(new NotFoundException("Missing draft"));
+        mvc.perform(get("/notifications/{id}", id).header("X-Organisation-Id", "importer")).andExpect(status().isNotFound());
         when(service.update(any(), any())).thenThrow(new ConflictException("Different organisation"));
         mvc.perform(patch("/notifications/{id}", id).contentType(MediaType.APPLICATION_JSON).content(validBody()))
             .andExpect(status().isConflict()).andExpect(jsonPath("$.title").value("Resource Conflict"));

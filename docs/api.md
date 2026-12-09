@@ -4,14 +4,14 @@ The [notification API](https://github.com/DEFRA/trade-imports-fish-be/blob/main/
 
 The local base URL is `http://localhost:8085`. Swagger UI is at `/swagger-ui.html`, and the OpenAPI definition is at `/v3/api-docs`. Send `application/json` for POST and PATCH; `application/merge-patch+json` is not accepted. Successful responses return JSON. See [Error Handling](error-handling.md) for error response bodies and [Monitoring & Observability](monitoring.md#actuator-endpoints) for Actuator routes.
 
-The controller does not authenticate callers or check organisation membership. On PATCH, it checks that the organisation ID in the body matches the stored value; this is not an authorization check. GET looks up the notification by ID alone.
+The controller does not authenticate callers or check organisation membership. PATCH checks the organisation asserted in the body; GET checks the organisation asserted in `X-Organisation-Id`. The caller must be trusted to assert the authenticated organisation.
 
 ## Routes
 
 |       Method and path       |                     Success                     |                                                        Input and domain errors                                                         |
 |-----------------------------|-------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------|
 | `POST /notifications`       | `201 Created` on first save, `200 OK` on replay | `400` invalid request, `409` conflicting reuse of the key                                                                              |
-| `GET /notifications/{id}`   | `200 OK` with the current notification          | `400` invalid ID, `404` notification not found                                                                                         |
+| `GET /notifications/{id}`   | `200 OK` with the matching notification         | `400` invalid UUID or status, or missing organisation header; `404` no matching notification |
 | `PATCH /notifications/{id}` | `200 OK` with the updated notification          | `400` invalid request, `404` notification not found, `409` organisation or status mismatch, `503` commodity reference data unavailable |
 
 There is no `PUT /notifications/{id}` route; Spring returns `405 Method Not Allowed` for it.
@@ -80,12 +80,15 @@ PATCH is a partial update. It is not an upsert and not RFC JSON Merge Patch. For
 
 Repeating the same PATCH still performs an update. The response is the full current notification. [Core Services](services.md#atomic-updates) describes the MongoDB update.
 
+GET requires `X-Organisation-Id`. For a submitted receipt, add `?status=SUBMITTED`; a draft will not match.
+
 ```bash
 curl -i -X PATCH "http://localhost:8085/notifications/$ID" \
   -H "Content-Type: application/json" \
   -d '{"organisationId":"importer-123","notification":{"arrival":{"portOfEntry":"FELIXSTOWE","expectedArrivalDate":"2027-06-15","expectedArrivalTime":"14:30"},"countryOfExport":"NO","ched":{"reference":"CHEDP.GB.2026.1234567"}}}'
 
-curl -i "http://localhost:8085/notifications/$ID"
+curl -i "http://localhost:8085/notifications/$ID" \
+  -H "X-Organisation-Id: importer-123"
 ```
 
 Example `200 OK` response body:
