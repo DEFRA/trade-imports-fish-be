@@ -2,17 +2,14 @@ package uk.gov.defra.trade.imports.fish.be.domain;
 
 import java.time.Duration;
 import java.time.Instant;
-import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.index.Indexed;
 import org.springframework.data.mongodb.core.mapping.Document;
+import org.springframework.data.mongodb.core.mapping.MongoId;
 
 @Document(collection = "document_upload_sessions")
 public record UploadSession(
-    @Id String id,
+    @MongoId String uploadId,
     String notificationId,
-    @Indexed String notificationReferenceNumber,
-    @Indexed(unique = true) String uploadId,
-    @Indexed(unique = true) String correlationId,
     @Indexed(expireAfter = UploadSession.TTL) Instant created
 ) {
     private static final String TTL = "PT24H";
