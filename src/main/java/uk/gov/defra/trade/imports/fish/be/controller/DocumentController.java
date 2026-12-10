@@ -4,7 +4,6 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
-import java.net.URI;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -18,7 +17,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import uk.gov.defra.trade.imports.fish.be.controller.dto.CreateDocumentSetRequest;
 import uk.gov.defra.trade.imports.fish.be.controller.dto.RegisterUploadRequest;
-import uk.gov.defra.trade.imports.fish.be.controller.dto.UploadSessionResponse;
 import uk.gov.defra.trade.imports.fish.be.service.DocumentService;
 
 @RestController
@@ -32,11 +30,10 @@ public class DocumentController {
     @ApiResponse(responseCode = "400", description = "Invalid input")
     @ApiResponse(responseCode = "404", description = "Notification not found")
     @ApiResponse(responseCode = "409", description = "Organisation or upload identifier conflict")
-    public ResponseEntity<UploadSessionResponse> register(@PathVariable UUID id,
+    public ResponseEntity<Void> register(@PathVariable UUID id,
         @Valid @RequestBody RegisterUploadRequest request) {
-        var session = service.register(id, request);
-        return ResponseEntity.created(URI.create("/document-uploads/" + session.uploadId()))
-            .body(UploadSessionResponse.from(session));
+        service.register(id, request);
+        return ResponseEntity.status(HttpStatus.CREATED).build();
     }
 
     @PostMapping(value = "/document-uploads/{uploadId}/document-sets", consumes = MediaType.APPLICATION_JSON_VALUE)

@@ -8,7 +8,5 @@ import jakarta.validation.constraints.Size;
 public record RegisterUploadRequest(
     @NotBlank @JsonDeserialize(using = StrictStringDeserializer.class) String organisationId,
     @NotBlank @Size(max = 100) @Pattern(regexp = "^[A-Za-z0-9._-]+$")
-    @JsonDeserialize(using = StrictStringDeserializer.class) String uploadId,
-    @NotBlank @Size(max = 100) @Pattern(regexp = "^[A-Za-z0-9._-]+$")
-    @JsonDeserialize(using = StrictStringDeserializer.class) String correlationId
+    @JsonDeserialize(using = StrictStringDeserializer.class) String uploadId
 ) {}
