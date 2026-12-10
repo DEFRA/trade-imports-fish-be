@@ -14,6 +14,14 @@ echo "[INIT SCRIPT] Creating buckets" >&2
 aws --endpoint-url=$endpoint_url s3 mb s3://cdp-uploader-quarantine || true
 aws --endpoint-url=$endpoint_url s3 mb s3://trade-imports-fish-documents || true
 
+echo "[INIT SCRIPT] Creating CDP Uploader session table" >&2
+
+aws --endpoint-url=$endpoint_url dynamodb create-table \
+  --table-name cdp-uploader-session \
+  --attribute-definitions AttributeName=id,AttributeType=S \
+  --key-schema AttributeName=id,KeyType=HASH \
+  --billing-mode PAY_PER_REQUEST || true
+
 echo "[INIT SCRIPT] Creating queues" >&2
 
 # queues

@@ -78,6 +78,8 @@ services:
       USE_SINGLE_INSTANCE_CACHE: true
       MOCK_VIRUS_SCAN_ENABLED: true
       MOCK_VIRUS_RESULT_DELAY: 3
+      CONSUMER_BUCKETS: trade-imports-fish-documents
+      DYNAMODB_ENDPOINT: http://floci:4566
       SQS_ENDPOINT: http://floci:4566
       SQS_SCAN_RESULTS: http://floci:4566/000000000000/cdp-clamav-results
       SQS_SCAN_RESULTS_CALLBACK: http://floci:4566/000000000000/cdp-uploader-scan-results-callback.fifo
