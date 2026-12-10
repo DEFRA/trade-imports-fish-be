@@ -14,7 +14,7 @@ A Docker Compose template is in [compose.yml](compose.yml).
 
 A local environment with:
 
-- Floci for AWS services (S3, SQS)
+- Floci for AWS services (S3, SQS, DynamoDB)
 - Redis
 - MongoDB
 - CDP Uploader
@@ -28,6 +28,11 @@ docker compose --profile services up --build -d
 The [Floci startup hook](compose/floci/start.d/10-setup-resources.sh) sends AWS CLI
 requests to `http://127.0.0.1:4566` inside the Floci container, not to AWS. CDP
 Uploader uses full queue URLs with the Docker hostname `floci`.
+
+Compose runs the latest CDP Uploader, which stores upload sessions in the DynamoDB
+table `cdp-uploader-session` (created by the startup hook) and only writes to
+buckets listed in `CONSUMER_BUCKETS`. Compose points `DYNAMODB_ENDPOINT` at Floci
+and allows the `trade-imports-fish-documents` bucket.
 
 If Floci was already running when the startup hook changed, `docker compose up`
 does not rerun it. To provision missing queues and buckets without restarting
