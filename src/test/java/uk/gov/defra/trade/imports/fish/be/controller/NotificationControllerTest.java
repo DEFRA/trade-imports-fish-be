@@ -110,13 +110,12 @@ class NotificationControllerTest {
     @ParameterizedTest
     @ValueSource(strings = {
         "{\"organisationId\":\"importer\"}",
-        "{\"organisationId\":\" \",\"uploadId\":\"upload\",\"correlationId\":\"corr\"}",
-        "{\"organisationId\":\"importer\",\"uploadId\":\"../file\",\"correlationId\":\"corr\"}",
-        "{\"organisationId\":\"importer\",\"uploadId\":\"upload\",\"correlationId\":\"bad id\"}",
-        "{\"organisationId\":\"importer\",\"uploadId\":123,\"correlationId\":\"corr\"}",
-        "{\"organisationId\":\"importer\",\"uploadId\":\"upload\",\"correlationId\":true}",
-        "{\"organisationId\":123,\"uploadId\":\"upload\",\"correlationId\":\"corr\"}",
-        "{\"organisationId\":\"importer\",\"uploadId\":\"upload\",\"correlationId\":\"corr\",\"unexpected\":true}"
+        "{\"organisationId\":\" \",\"uploadId\":\"upload\"}",
+        "{\"organisationId\":\"importer\",\"uploadId\":\"../file\"}",
+        "{\"organisationId\":\"importer\",\"uploadId\":123}",
+        "{\"organisationId\":123,\"uploadId\":\"upload\"}",
+        "{\"organisationId\":\"importer\",\"uploadId\":\"upload\",\"correlationId\":\"corr\"}",
+        "{\"organisationId\":\"importer\",\"uploadId\":\"upload\",\"unexpected\":true}"
     })
     void registrationRejectsInvalidBodies(String body) throws Exception {
         mvc.perform(post("/notifications/{id}/document-uploads", id)
@@ -128,9 +127,8 @@ class NotificationControllerTest {
     }
 
     @Test
-    void registrationRejectsIdentifiersOver100Characters() throws Exception {
-        String body = "{\"organisationId\":\"importer\",\"uploadId\":\"" + "a".repeat(101)
-            + "\",\"correlationId\":\"corr\"}";
+    void registrationRejectsUploadIdsOver100Characters() throws Exception {
+        String body = "{\"organisationId\":\"importer\",\"uploadId\":\"" + "a".repeat(101) + "\"}";
         mvc.perform(post("/notifications/{id}/document-uploads", id)
                 .contentType(MediaType.APPLICATION_JSON).content(body))
             .andExpect(status().isBadRequest());

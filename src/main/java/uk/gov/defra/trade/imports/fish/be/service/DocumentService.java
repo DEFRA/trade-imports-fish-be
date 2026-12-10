@@ -52,14 +52,12 @@ public class DocumentService {
     private final MongoTemplate mongoTemplate;
     private final Clock clock;
 
-    public UploadSession register(UUID notificationId, RegisterUploadRequest request) {
+    public void register(UUID notificationId, RegisterUploadRequest request) {
         var notification = findOwnedNotification(notificationId, request.organisationId());
-        var session = new UploadSession(null, notification.getId(), notification.getReference(),
-            request.uploadId(), request.correlationId(), clock.instant());
         try {
-            return uploadSessions.insert(session);
+            uploadSessions.insert(new UploadSession(request.uploadId(), notification.getId(), clock.instant()));
         } catch (DuplicateKeyException exception) {
-            throw new ConflictException("An upload session already exists for the uploadId or correlationId");
+            throw new ConflictException("An upload session already exists for the uploadId");
         }
     }
 
@@ -70,7 +68,7 @@ public class DocumentService {
             return replay(mongoTemplate, existing.get(), request, files);
         }
 
-        var session = uploadSessions.findByUploadId(uploadId).orElse(null);
+        var session = uploadSessions.findById(uploadId).orElse(null);
         var createdAt = clock.instant();
         if (session == null || session.notificationId() == null || !session.isActiveAt(createdAt)) {
             // A concurrent create may have committed before the session expired or was removed.

@@ -88,29 +88,24 @@ After opening a session with cdp-uploader, register its identifiers against a no
 POST /notifications/8d2804a9-4bf1-4e31-b89a-bf609df32873/document-uploads
 Content-Type: application/json
 
-{"organisationId":"importer","uploadId":"upload-123","correlationId":"correlation-123"}
+{"organisationId":"importer","uploadId":"upload-123"}
 ```
 
 `organisationId` is the same non-blank ownership assertion used by PATCH; it is not authentication.
-The uploader's `uploadId` and the caller's callback metadata `correlationId` must each be a
-non-blank string of at most 100 ASCII letters, digits, dots, underscores or hyphens. Each is
-globally unique while its session exists. Multiple sessions may belong to a notification. A
-duplicate identifier or an ownership mismatch returns `409`, and an unknown notification returns
-`404`.
+The uploader's `uploadId` must be a non-blank string of at most 100 ASCII letters, digits, dots,
+underscores or hyphens. It is globally unique while its session exists. Multiple sessions may
+belong to a notification. A duplicate upload ID or an ownership mismatch returns `409`, and an
+unknown notification returns `404`.
 
-The response contains the notification reference and both identifiers:
+The response has an empty body and no `Location` header:
 
 ```http
 HTTP/1.1 201 Created
-Location: /document-uploads/upload-123
-Content-Type: application/json
-
-{"notificationReferenceNumber":"GBN-FIS-26-A7K2Q","uploadId":"upload-123","correlationId":"correlation-123"}
 ```
 
-Registration does not upload a file or create a document set. The session records the
-notification UUID without changing the response. Session records expire 24 hours after
-registration, subject to MongoDB's TTL monitor.
+Registration does not upload a file or create a document set. The session stores the upload ID
+as its MongoDB `_id`, the notification UUID and the registration time. Session records expire
+24 hours after registration, subject to MongoDB's TTL monitor.
 
 ### Record final upload results
 
@@ -142,9 +137,11 @@ uploader rejection is preserved. A `complete` file requires non-blank `s3Bucket`
 `s3Key`. A `rejected` file must not include an S3 location. Unknown fields, including
 `hasError` and `errorParams`, are rejected.
 
-First creation requires a registered session less than 24 hours old and records its notification
-reference number on the set. If deploying over a prerelease that registered sessions without a notification
-UUID, stop registrations against that prerelease and let its sessions expire before deploying.
+First creation requires a registered session less than 24 hours old and records the notification
+reference number on the set. When upgrading a local environment from the previous registration
+format, stop the old backend and drop only the `document_upload_sessions` collection before
+starting the new backend. This clears legacy indexes and invalidates outstanding registrations
+without deleting notifications or saved document sets.
 The notification must exist and belong to the asserted organisation on both first creation
 and retry. First creation requires a draft notification. In a single MongoDB transaction, it
 saves the set and appends its complete files to `notification.documents` in request order,
