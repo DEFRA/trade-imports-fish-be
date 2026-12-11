@@ -10,6 +10,11 @@ NON_DOC_CHANGES=$(git diff --cached --name-only --diff-filter=ACMRD -- . \
   ':(exclude).githooks/**' \
   ':(exclude)scripts/update-docs.sh' \
   ':(exclude).github/skills/create-update-mkdocs-backend/**' || true)
+if ! git diff --quiet -- docs || [ -n "$(git ls-files --others --exclude-standard -- docs)" ]; then
+  echo "update-docs: commit or stash unstaged/untracked docs changes before committing" >&2
+  exit 1
+fi
+
 if [ -z "$NON_DOC_CHANGES" ]; then
   echo "update-docs: no staged non-documentation changes, skipping"
   exit 0
@@ -27,11 +32,6 @@ fi
 
 if ! git diff --quiet; then
   echo "update-docs: commit or stash unstaged tracked changes before committing code" >&2
-  exit 1
-fi
-
-if ! git diff --quiet -- docs || [ -n "$(git ls-files --others --exclude-standard -- docs)" ]; then
-  echo "update-docs: commit or stash unstaged/untracked docs changes before committing code" >&2
   exit 1
 fi
 
