@@ -8,11 +8,11 @@ The controller does not authenticate callers or check organisation membership. O
 
 ## Routes
 
-|       Method and path       |                     Success                     |                                  Input and domain errors                                   |
-|-----------------------------|-------------------------------------------------|--------------------------------------------------------------------------------------------|
-| `POST /notifications`       | `201 Created` on first save, `200 OK` on replay | `400` invalid request, `409` conflicting reuse of the key                                  |
-| `GET /notifications/{id}`   | `200 OK` with the current notification          | `400` invalid ID, `404` notification not found                                             |
-| `PATCH /notifications/{id}` | `200 OK` with the updated notification          | `400` invalid request, `404` notification not found, `409` organisation or status mismatch |
+|       Method and path       |                     Success                     |                                                        Input and domain errors                                                         |
+|-----------------------------|-------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------|
+| `POST /notifications`       | `201 Created` on first save, `200 OK` on replay | `400` invalid request, `409` conflicting reuse of the key                                                                              |
+| `GET /notifications/{id}`   | `200 OK` with the current notification          | `400` invalid ID, `404` notification not found                                                                                         |
+| `PATCH /notifications/{id}` | `200 OK` with the updated notification          | `400` invalid request, `404` notification not found, `409` organisation or status mismatch, `503` commodity reference data unavailable |
 
 There is no `PUT /notifications/{id}` route; Spring returns `405 Method Not Allowed` for it.
 
@@ -35,6 +35,7 @@ PATCH requires `organisationId`, with the same rules, and a `notification` objec
 | `notification.arrival`         | All of `portOfEntry` (upper-case code matching `^[A-Z0-9-]+$`), `expectedArrivalDate` (a real `YYYY-MM-DD` date) and `expectedArrivalTime` (24-hour `HH:mm`). Read as UK local time, the arrival must exist and must not be in the past. |
 | `notification.countryOfExport` | Two upper-case letters                                                                                                                                                                                                                   |
 | `notification.ched.reference`  | `CHEDP.GB.YYYY.NNNNNNN`. Required with a country outside the EU-27; rejected with an EU-27 country or without `countryOfExport`.                                                                                                         |
+| `notification.commodities`     | A non-empty list. See [Commodity details](notification-api.md#commodity-details) for item validation and reference-data behavior.                                                                                                        |
 
 Unknown fields are rejected at every level. This includes the legacy flat `transportMethod` field and server-owned fields such as `id`, `status`, timestamps, `exportRegion`, `arrival.expectedArrivalAt` and `arrival.borderControlPost`. PATCH also rejects explicit `null` sections. Numeric enum values and trailing content after the JSON object are rejected. The [controller tests](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/test/java/uk/gov/defra/trade/imports/fish/be/controller/NotificationControllerTest.java) cover these cases.
 

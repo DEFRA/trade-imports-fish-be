@@ -33,10 +33,10 @@ To run the backend from an IDE or Maven instead, start only the infrastructure, 
 
 ```bash
 docker compose up -d mongodb floci
-SPRING_PROFILES_ACTIVE=local mvn spring-boot:run
+ENVIRONMENT=local SPRING_PROFILES_ACTIVE=local mvn spring-boot:run
 ```
 
-With a separately installed MongoDB, skip Compose and set `MONGO_URI` to the running instance if it differs from the default. See [API & Routes](api.md) for a draft creation request and [Configuration](configuration.md#local-profile-and-compose) for local overrides.
+`ENVIRONMENT=local` enables the bundled commodity reference-data fallback when the external reference-data settings are unavailable. With a separately installed MongoDB, skip Compose and set `MONGO_URI` to the running instance if it differs from the default. See [API & Routes](api.md) for a draft creation request and [Configuration](configuration.md#local-profile-and-compose) for local overrides.
 
 ## Testing
 

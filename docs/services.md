@@ -22,13 +22,14 @@ For a replay, the service checks that the stored status is `DRAFT` and that the 
 
 ## Atomic updates
 
-The update matches `_id`, `organisationId` and `DRAFT` in a single `findAndModify` operation that reads from the primary. It writes individual dotted fields only for the sections in the request, so omitted sections and other fields in the same section are preserved:
+The update matches `_id`, `organisationId` and `DRAFT` in a single `findAndModify` operation that reads from the primary. Omitted sections are preserved. For scalar and object sections, it writes only the supplied dotted fields, preserving other fields in the same section. A supplied commodities list is resolved and replaces the entire stored `notification.commodities` array:
 
 |       Request section        |                                                                               Fields written                                                                               |
 |------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `transport`                  | `notification.transport.mode`                                                                                                                                              |
 | `arrival`                    | `notification.arrival.portOfEntry`, `.expectedArrivalDate`, `.expectedArrivalTime` and the derived `.expectedArrivalAt` (UK local time converted to UTC)                   |
 | `countryOfExport` and `ched` | `notification.countryOfExport` and the derived `notification.exportRegion`; then `notification.ched.reference` for `REST_OF_WORLD`, or unsets `notification.ched` for `EU` |
+| `commodities`                | The complete resolved `notification.commodities` list                                                                                                                      |
 
 Every update also sets `updatedAt` to MongoDB's current date and returns the updated document. If no document matches, a primary lookup distinguishes a missing notification from an organisation or status conflict.
 
