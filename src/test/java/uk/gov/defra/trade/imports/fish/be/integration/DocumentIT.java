@@ -45,6 +45,7 @@ import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.UpdateDefinition;
 import org.springframework.http.MediaType;
+import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.ResultActions;
@@ -58,6 +59,10 @@ class DocumentIT extends IntegrationBase {
     private static final String COMPLETE_FILE = """
         {"fileId":"%s","fileStatus":"complete",
          "s3Bucket":"uploads","s3Key":"scanned/file"}
+        """.formatted(COMPLETE_FILE_ID);
+    private static final String REMOVED_FILE = """
+        {"fileId":"%s","filename":"cert.pdf","fileStatus":"complete","removed":true,
+         "s3Bucket":"uploads","s3Key":"scanned/a"}
         """.formatted(COMPLETE_FILE_ID);
     private static final String REJECTED_FILE = """
         {"fileId":"9020ed91-f6f6-4f0f-8132-f24afb751aeb","fileStatus":"rejected"}
@@ -173,6 +178,125 @@ class DocumentIT extends IntegrationBase {
             .andExpect(jsonPath("$.notification.documents[0].documentType").value("CATCH_CERTIFICATE"))
             .andExpect(jsonPath("$.notification.documents[0].documentReference").doesNotHaveJsonPath())
             .andExpect(jsonPath("$.notification.documents[0].reviewStatus").doesNotHaveJsonPath());
+    }
+
+    @Test
+    void recordsAFileRemovedDuringUploadWithoutAttachingItOrRemovingItsNamesake() throws Exception {
+        String notificationId = UUID.randomUUID().toString();
+        String uploadId = "removed-during-upload";
+        create(notificationId);
+        registerUpload(notificationId, uploadId, 201);
+        var savedAt = Instant.now().truncatedTo(ChronoUnit.MILLIS);
+        timeSource = () -> savedAt;
+
+        postDocumentSet(uploadId, documentSetBody(REMOVED_FILE, """
+            {"fileId":"%s","filename":"cert.pdf","fileStatus":"complete",
+             "s3Bucket":"uploads","s3Key":"scanned/b"}
+            """.formatted(SECOND_FILE_ID)))
+            .andExpect(status().isCreated())
+            .andExpect(content().string(""));
+
+        mockMvc.perform(get("/notifications/{id}", notificationId))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.notification.documents.length()").value(1))
+            .andExpect(jsonPath("$.notification.documents[0].documentId").value(SECOND_FILE_ID));
+        assertThat(deletedAt(uploadId, COMPLETE_FILE_ID)).isEqualTo(Date.from(savedAt));
+        assertThat(deletedAt(uploadId, SECOND_FILE_ID)).isNull();
+    }
+
+    @Test
+    void replaysAnAllRemovedSetWithoutAttachingFilesOrChangingTheirDeletionTime() throws Exception {
+        String notificationId = UUID.randomUUID().toString();
+        String uploadId = "replay-removed-upload";
+        create(notificationId);
+        registerUpload(notificationId, uploadId, 201);
+        var before = mockMvc.perform(get("/notifications/{id}", notificationId))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        var savedAt = Instant.now().truncatedTo(ChronoUnit.MILLIS);
+        timeSource = () -> savedAt;
+        var body = documentSetBody(REMOVED_FILE);
+        postDocumentSet(uploadId, body).andExpect(status().isCreated());
+
+        timeSource = () -> savedAt.plusSeconds(5);
+        postDocumentSet(uploadId, body).andExpect(status().isOk()).andExpect(content().string(""));
+        postDocumentSet(uploadId, body.replace("\"removed\":true,", "")).andExpect(status().isConflict());
+        removeFile(uploadId, COMPLETE_FILE_ID, "represented-importer").andExpect(status().isNoContent());
+
+        assertThat(deletedAt(uploadId, COMPLETE_FILE_ID)).isEqualTo(Date.from(savedAt));
+        mockMvc.perform(get("/notifications/{id}", notificationId))
+            .andExpect(status().isOk()).andExpect(content().json(before));
+    }
+
+    @Test
+    void treatsTheOriginalUploadStartTimeAsPartOfTheReplayPayload() throws Exception {
+        String notificationId = UUID.randomUUID().toString();
+        String uploadId = "replay-upload-start";
+        create(notificationId);
+        registerUpload(notificationId, uploadId, 201);
+        var body = documentSetBody(COMPLETE_FILE.replace("\"s3Key\":",
+            "\"uploadStartedAt\":\"2026-12-11T10:10:00.123456789Z\",\"s3Key\":"));
+
+        postDocumentSet(uploadId, body).andExpect(status().isCreated()).andExpect(content().string(""));
+        postDocumentSet(uploadId, body).andExpect(status().isOk()).andExpect(content().string(""));
+        postDocumentSet(uploadId, body.replace(".123456789Z", ".123456788Z")).andExpect(status().isConflict());
+        postDocumentSet(uploadId, COMPLETE_SET).andExpect(status().isConflict());
+    }
+
+    @Test
+    void restoresOnlyAttachedDocumentMetadataForTheOwningOrganisation() throws Exception {
+        String notificationId = UUID.randomUUID().toString();
+        String uploadId = "restore-upload";
+        String removedAfterUpload = "1ddce525-5cc1-4f69-be5a-8d9ada2c5bd4";
+        create(notificationId);
+        registerUpload(notificationId, uploadId, 201);
+        postDocumentSet(uploadId, documentSetBody(REMOVED_FILE, """
+            {"fileId":"%s","filename":"cert.pdf","fileStatus":"complete",
+             "uploadStartedAt":"2026-12-11T10:10:00Z","detectedContentType":"application/pdf",
+             "checksumSha256":"checksum","s3Bucket":"uploads","s3Key":"scanned/b"}
+            """.formatted(SECOND_FILE_ID), COMPLETE_FILE.replace(COMPLETE_FILE_ID, removedAfterUpload), REJECTED_FILE))
+            .andExpect(status().isCreated());
+        removeFile(uploadId, removedAfterUpload, "represented-importer").andExpect(status().isNoContent());
+
+        getDocuments(notificationId, "represented-importer")
+            .andExpect(status().isOk())
+            .andExpect(content().json("""
+                {"documents":[{"fileId":"%s","uploadId":"restore-upload","filename":"cert.pdf",
+                 "uploadStartedAt":"2026-12-11T10:10:00Z"}]}
+                """.formatted(SECOND_FILE_ID), JsonCompareMode.STRICT));
+        getDocuments(notificationId, "other")
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.type").value("https://api.cdp.defra.cloud/problems/conflict"))
+            .andExpect(jsonPath("$.documents").doesNotHaveJsonPath());
+        getDocuments(UUID.randomUUID().toString(), "represented-importer").andExpect(status().isNotFound());
+        getDocuments(notificationId, " ").andExpect(status().isBadRequest());
+        mockMvc.perform(get("/notifications/{id}/documents", notificationId)).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void restoresLegacyFilesWithExplicitNullMetadataAlongsideNewUploads() throws Exception {
+        String notificationId = UUID.randomUUID().toString();
+        create(notificationId);
+        getDocuments(notificationId, "represented-importer")
+            .andExpect(status().isOk())
+            .andExpect(content().json("{\"documents\":[]}", JsonCompareMode.STRICT));
+        registerUpload(notificationId, "legacy-restore-upload", 201);
+        postDocumentSet("legacy-restore-upload", COMPLETE_SET).andExpect(status().isCreated());
+        registerUpload(notificationId, "new-restore-upload", 201);
+        postDocumentSet("new-restore-upload", documentSetBody("""
+            {"fileId":"%s","filename":"new.pdf","fileStatus":"complete",
+             "uploadStartedAt":"2026-12-11T10:11:00.123456789Z","s3Bucket":"uploads","s3Key":"scanned/new"}
+            """.formatted(SECOND_FILE_ID))).andExpect(status().isCreated());
+        postDocumentSet("legacy-restore-upload", COMPLETE_SET).andExpect(status().isOk());
+
+        getDocuments(notificationId, "represented-importer")
+            .andExpect(status().isOk())
+            .andExpect(content().json("""
+                {"documents":[
+                 {"fileId":"%s","uploadId":"legacy-restore-upload","filename":null,"uploadStartedAt":null},
+                 {"fileId":"%s","uploadId":"new-restore-upload","filename":"new.pdf",
+                  "uploadStartedAt":"2026-12-11T10:11:00.123456789Z"}
+                ]}
+                """.formatted(COMPLETE_FILE_ID, SECOND_FILE_ID), JsonCompareMode.STRICT));
     }
 
     @Test
@@ -533,6 +657,34 @@ class DocumentIT extends IntegrationBase {
         postDocumentSet(uploadId, body).andExpect(status().isBadRequest());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"\"true\"", "1", "[]", "{}"})
+    void rejectsNonBooleanRemovalFlagsWithoutWritingTheSet(String value) throws Exception {
+        String notificationId = UUID.randomUUID().toString();
+        String uploadId = "invalid-removal-" + notificationId;
+        create(notificationId);
+        registerUpload(notificationId, uploadId, 201);
+
+        postDocumentSet(uploadId, documentSetBody(REMOVED_FILE.replace(":true,", ":" + value + ",")))
+            .andExpect(status().isBadRequest());
+        postDocumentSet(uploadId, COMPLETE_SET).andExpect(status().isCreated());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"null", "1796983800", "\"2026-12-11\"", "\"2026-12-11T10:10:00\"",
+        "\"2026-12-11T10:10:00+01:00\"", "\"2026-02-30T10:10:00Z\""})
+    void rejectsSuppliedValuesThatAreNotUtcUploadTimestamps(String value) throws Exception {
+        String notificationId = UUID.randomUUID().toString();
+        String uploadId = "invalid-upload-start-" + notificationId;
+        create(notificationId);
+        registerUpload(notificationId, uploadId, 201);
+
+        postDocumentSet(uploadId, COMPLETE_SET.replace("\"s3Key\":", "\"uploadStartedAt\":" + value + ",\"s3Key\":"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.type").value("https://api.cdp.defra.cloud/problems/validation-error"));
+        postDocumentSet(uploadId, COMPLETE_SET).andExpect(status().isCreated());
+    }
+
     private static Stream<Arguments> invalidResults() {
         return Stream.of(
             Arguments.of("server-owned fields", COMPLETE_SET.replace("\"uploadStatus\":",
@@ -692,6 +844,11 @@ class DocumentIT extends IntegrationBase {
 
     private ResultActions removeFile(String uploadId, String fileId, String organisationId) throws Exception {
         return mockMvc.perform(delete("/document-uploads/{uploadId}/document-sets/files/{fileId}", uploadId, fileId)
+            .param("organisationId", organisationId));
+    }
+
+    private ResultActions getDocuments(String notificationId, String organisationId) throws Exception {
+        return mockMvc.perform(get("/notifications/{id}/documents", notificationId)
             .param("organisationId", organisationId));
     }
 

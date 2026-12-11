@@ -11,7 +11,7 @@ import org.springframework.data.mongodb.core.mapping.Document;
 public record DocumentSet(
     @Id ObjectId id,
     @Indexed(unique = true) String uploadId,
-    String notificationReferenceNumber,
+    @Indexed String notificationReferenceNumber,
     Instant createdAt,
     UploadStatus uploadStatus,
     List<UploadedFile> files
