@@ -1,18 +1,19 @@
 package uk.gov.defra.trade.imports.fish.be.configuration;
 
 import java.net.http.HttpClient.Builder;
+import java.net.http.HttpClient;
+import java.time.Duration;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.web.client.RestTemplateBuilder;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Primary;
 import org.springframework.http.client.ClientHttpRequestFactory;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestTemplate;
-import uk.gov.defra.trade.imports.fish.be.interceptor.TraceIdPropagationInterceptor;
 
-import java.net.http.HttpClient;
-import java.time.Duration;
+import uk.gov.defra.trade.imports.fish.be.interceptor.TraceIdPropagationInterceptor;
 
 /**
  * Configuration for HTTP clients with custom SSL/TLS certificates and trace ID propagation.
@@ -35,6 +36,7 @@ import java.time.Duration;
 public class RestClientConfig {
 
   private final ClientHttpRequestFactory customRequestFactory;
+  private final HttpClient httpClient;
   private final TraceIdPropagationInterceptor traceIdInterceptor;
 
   public RestClientConfig(
@@ -43,17 +45,19 @@ public class RestClientConfig {
 
     // Create Java HttpClient with custom SSL context
 
-    Builder builder = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10));
+    Builder builder = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10))
+        .followRedirects(HttpClient.Redirect.NEVER);
 
-    HttpClient httpClient = builder.build();
-
-    // Create request factory using JDK HttpClient
-    JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(httpClient);
-    factory.setReadTimeout(Duration.ofSeconds(30));
-
-    this.customRequestFactory = factory;
+    this.httpClient = builder.build();
+    this.customRequestFactory = requestFactory(Duration.ofSeconds(30));
     this.traceIdInterceptor = traceIdInterceptor;
     log.info("HTTP clients configured with custom SSL context and trace ID propagation");
+  }
+
+  private ClientHttpRequestFactory requestFactory(Duration timeout) {
+    JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(httpClient);
+    factory.setReadTimeout(timeout);
+    return factory;
   }
 
   /**
@@ -88,8 +92,14 @@ public class RestClientConfig {
    * Applications can inject this bean directly.
    */
   @Bean
+  @Primary
   public RestClient restClient(RestClient.Builder builder) {
     return builder.build();
+  }
+
+  @Bean
+  public RestClient commodityReferenceRestClient(RestClient.Builder builder) {
+    return builder.clone().requestFactory(requestFactory(Duration.ofSeconds(10))).build();
   }
 
   /**

@@ -1,18 +1,20 @@
 package uk.gov.defra.trade.imports.fish.be.controller;
 
-import static uk.gov.defra.trade.imports.fish.be.NotificationSchemaAssertions.assertAggregate;
-
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static uk.gov.defra.trade.imports.fish.be.NotificationSchemaAssertions.assertAggregate;
 
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.SerializationFeature;
@@ -20,11 +22,16 @@ import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import java.time.Instant;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.MediaType;
@@ -33,11 +40,16 @@ import org.springframework.http.converter.json.MappingJackson2HttpMessageConvert
 import org.springframework.http.converter.json.ProblemDetailJacksonMixin;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
 import uk.gov.defra.trade.imports.fish.be.configuration.StrictUuidBindingAdvice;
+import uk.gov.defra.trade.imports.fish.be.controller.dto.CommodityFields;
+import uk.gov.defra.trade.imports.fish.be.controller.dto.PatchNotificationRequest;
+import uk.gov.defra.trade.imports.fish.be.controller.dto.SpeciesFields;
 import uk.gov.defra.trade.imports.fish.be.domain.Notification;
+import uk.gov.defra.trade.imports.fish.be.domain.NotificationAggregate;
 import uk.gov.defra.trade.imports.fish.be.domain.NotificationStatus;
-import uk.gov.defra.trade.imports.fish.be.domain.NotificationContent;
 import uk.gov.defra.trade.imports.fish.be.domain.TransportMode;
+import uk.gov.defra.trade.imports.fish.be.exceptions.CommodityReferenceDataUnavailableException;
 import uk.gov.defra.trade.imports.fish.be.exceptions.ConflictException;
 import uk.gov.defra.trade.imports.fish.be.exceptions.GlobalExceptionHandler;
 import uk.gov.defra.trade.imports.fish.be.exceptions.NotFoundException;
@@ -67,12 +79,12 @@ class NotificationControllerTest {
     @ParameterizedTest
     @ValueSource(strings = {"VESSEL", "AIR_FREIGHT", "ROAD_VEHICLE"})
     void createsEachTransportMode(String mode) throws Exception {
-        Notification notification = notification();
+        NotificationAggregate notification = notification();
         when(service.create(any(), any())).thenAnswer(invocation -> {
             var request = invocation.getArgument(1,
                 uk.gov.defra.trade.imports.fish.be.controller.dto.SaveNotificationRequest.class);
-            notification.setNotification(new NotificationContent(
-                new NotificationContent.Transport(request.notification().transport().mode())));
+            notification.setNotification(new Notification(
+                new Notification.Transport(request.notification().transport().mode())));
             return new NotificationService.CreationResult(notification, true);
         });
         String response = mvc.perform(post("/notifications").header("Idempotency-Key", id)
@@ -271,8 +283,8 @@ class NotificationControllerTest {
 
     @Test
     void readsIncompleteCanonicalDraftWithoutRequiringTransport() throws Exception {
-        Notification draft = notification();
-        draft.setNotification(new NotificationContent(null));
+        NotificationAggregate draft = notification();
+        draft.setNotification(new Notification(null));
         when(service.findById(id)).thenReturn(draft);
         String response = mvc.perform(get("/notifications/{id}", id))
             .andExpect(status().isOk())
@@ -288,6 +300,213 @@ class NotificationControllerTest {
                 .contentType("application/merge-patch+json").content(validBody()))
             .andExpect(status().isUnsupportedMediaType());
         verifyNoInteractions(service);
+    }
+
+    @ParameterizedTest
+    @MethodSource
+    void invalidUpdatePayloadsAreRejected(String payload) throws Exception {
+        mvc.perform(patch("/notifications/{id}", id).contentType(MediaType.APPLICATION_JSON).content(payload))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.title").value("Validation Error"));
+        verifyNoInteractions(service);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void acceptsCommoditiesAsTheOnlySectionOfAPatch(boolean includeSubmittedNames) throws Exception {
+        when(service.update(eq(id), any())).thenReturn(notification());
+        String descriptionField = includeSubmittedNames ? "\"description\":\"Client description\"," : "";
+        String nameFields = includeSubmittedNames ? "\"commonName\":\"\",\"scientificName\":\"   \"," : "";
+
+        mvc.perform(patch("/notifications/{id}", id).contentType(MediaType.APPLICATION_JSON).content("""
+                {"organisationId":"importer","notification":{"commodities":[{
+                  "commodityCode":"03024400",%s
+                  "species":[{"speciesCode":"MAC",%s"netWeightKg":12.5}],
+                  "totalNetWeightKg":12.5
+                }]}}
+                """.formatted(descriptionField, nameFields)))
+            .andExpect(status().isOk());
+
+        var request = ArgumentCaptor.forClass(PatchNotificationRequest.class);
+        verify(service).update(eq(id), request.capture());
+        assertThat(request.getValue().notification().commodities()).containsExactly(
+            new CommodityFields("03024400", java.util.List.of(new SpeciesFields("MAC", 12.5, null)), 12.5, null));
+    }
+
+    @ParameterizedTest
+    @MethodSource
+    void acceptsMatchingCommodityTotals(String fisheryTotal) throws Exception {
+        when(service.update(eq(id), any())).thenReturn(notification());
+
+        mvc.perform(patch("/notifications/{id}", id).contentType(MediaType.APPLICATION_JSON).content("""
+                {"organisationId":"importer","notification":{"commodities":[{
+                  "commodityCode":"03024400","description":"Mackerel",
+                  "species":[
+                    {"speciesCode":"MAC","commonName":"Mackerel","scientificName":"Scomber",
+                     "netWeightKg":0.1,"netFisheryProductWeightKg":0.1},
+                    {"speciesCode":"COD","commonName":"Cod","scientificName":"Gadus",
+                     "netWeightKg":0.2,"netFisheryProductWeightKg":0.2},
+                    {"speciesCode":"HAD","commonName":"Haddock","scientificName":"Melanogrammus",
+                     "netWeightKg":1}
+                  ],
+                  "totalNetWeightKg":1.3%s
+                }]}}
+                """.formatted(fisheryTotal)))
+            .andExpect(status().isOk());
+        verify(service).update(eq(id), any());
+    }
+
+    static Stream<String> acceptsMatchingCommodityTotals() {
+        return Stream.of("", ",\"totalNetFisheryProductWeightKg\":0.3");
+    }
+
+    @Test
+    void acceptsZeroFisheryTotalWhenNoSpeciesHasAFisheryWeight() throws Exception {
+        when(service.update(eq(id), any())).thenReturn(notification());
+        mvc.perform(patch("/notifications/{id}", id).contentType(MediaType.APPLICATION_JSON).content("""
+                {"organisationId":"importer","notification":{"commodities":[{
+                  "commodityCode":"03024400","description":"Mackerel",
+                  "species":[{"speciesCode":"MAC","commonName":"Mackerel","scientificName":"Scomber",
+                    "netWeightKg":12.5}],"totalNetWeightKg":12.5,"totalNetFisheryProductWeightKg":0
+                }]}}
+                """))
+            .andExpect(status().isOk());
+        verify(service).update(eq(id), any());
+    }
+
+    @Test
+    void reportsBothMismatchedCommodityTotals() throws Exception {
+        mvc.perform(patch("/notifications/{id}", id).contentType(MediaType.APPLICATION_JSON).content("""
+                {"organisationId":"importer","notification":{"commodities":[{
+                  "commodityCode":"03024400","description":"Mackerel",
+                  "species":[{"speciesCode":"MAC","commonName":"Mackerel","scientificName":"Scomber",
+                    "netWeightKg":12.5,"netFisheryProductWeightKg":10}],
+                  "totalNetWeightKg":999,"totalNetFisheryProductWeightKg":11
+                }]}}
+                """))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.errors['notification.commodities[0].totalNetWeightKg']")
+                .value("Total net weight must equal the sum of species weights"))
+            .andExpect(jsonPath("$.errors['notification.commodities[0].totalNetFisheryProductWeightKg']")
+                .value("Total net fishery product weight must equal the sum of species weights"));
+        verifyNoInteractions(service);
+    }
+
+    @ParameterizedTest(name = "{4}")
+    @CsvSource({
+        "1e309, 10, 12.5, 10, species[0].netWeightKg",
+        "12.5, 1e309, 12.5, 10, species[0].netFisheryProductWeightKg",
+        "12.5, 10, 1e309, 10, totalNetWeightKg",
+        "12.5, 10, 12.5, 1e309, totalNetFisheryProductWeightKg"
+    })
+    void rejectsNonFiniteCommodityWeights(
+        String netWeight, String fisheryWeight, String totalNetWeight, String totalFisheryWeight, String field
+    ) throws Exception {
+        mvc.perform(patch("/notifications/{id}", id).contentType(MediaType.APPLICATION_JSON).content("""
+                {"organisationId":"importer","notification":{"commodities":[{
+                  "commodityCode":"03024400","description":"Mackerel",
+                  "species":[{"speciesCode":"MAC","commonName":"Mackerel","scientificName":"Scomber",
+                    "netWeightKg":%s,"netFisheryProductWeightKg":%s}],
+                  "totalNetWeightKg":%s,"totalNetFisheryProductWeightKg":%s
+                }]}}
+                """.formatted(netWeight, fisheryWeight, totalNetWeight, totalFisheryWeight)))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.errors['notification.commodities[0].%s']".formatted(field))
+                .value("Weight must be finite"));
+        verifyNoInteractions(service);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "netWeightKg", "netFisheryProductWeightKg", "totalNetWeightKg", "totalNetFisheryProductWeightKg"
+    })
+    void rejectsQuotedCommodityWeights(String quotedField) throws Exception {
+        String netWeight = quotedField.equals("netWeightKg") ? "\"12.5\"" : "12.5";
+        String fisheryWeight = quotedField.equals("netFisheryProductWeightKg") ? "\"10\"" : "10";
+        String totalNetWeight = quotedField.equals("totalNetWeightKg") ? "\"12.5\"" : "12.5";
+        String totalFisheryWeight = quotedField.equals("totalNetFisheryProductWeightKg") ? "\"10\"" : "10";
+
+        mvc.perform(patch("/notifications/{id}", id).contentType(MediaType.APPLICATION_JSON).content("""
+                {"organisationId":"importer","notification":{"commodities":[{
+                  "commodityCode":"03024400","description":"Mackerel",
+                  "species":[{"speciesCode":"MAC","commonName":"Mackerel","scientificName":"Scomber",
+                    "netWeightKg":%s,"netFisheryProductWeightKg":%s}],
+                  "totalNetWeightKg":%s,"totalNetFisheryProductWeightKg":%s
+                }]}}
+                """.formatted(netWeight, fisheryWeight, totalNetWeight, totalFisheryWeight)))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.title").value("Validation Error"));
+        verifyNoInteractions(service);
+    }
+
+    @ParameterizedTest
+    @MethodSource
+    void invalidCommodityPatchesReportTheNestedField(String commodities, String path, String message)
+        throws Exception {
+        mvc.perform(patch("/notifications/{id}", id).contentType(MediaType.APPLICATION_JSON).content("""
+                {"organisationId":"importer","notification":{"commodities":%s}}
+                """.formatted(commodities)))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.errors['%s']".formatted(path)).value(message));
+        verifyNoInteractions(service);
+    }
+
+    static Stream<Arguments> invalidCommodityPatchesReportTheNestedField() {
+        return Stream.of(
+            Arguments.of("[]", "notification.commodities", "Commodities list must not be empty"),
+            Arguments.of("[null]", "notification.commodities[0]", "Commodity is required"),
+            Arguments.of("""
+                [{"commodityCode":"03024400","description":"Mackerel","species":[null],"totalNetWeightKg":12.5}]
+                """, "notification.commodities[0].species[0]", "Species is required"),
+            Arguments.of("""
+                [{"commodityCode":"03024400","description":"Mackerel","totalNetWeightKg":12.5}]
+                """, "notification.commodities[0].species", "At least one species is required"),
+            Arguments.of("""
+                [{"commodityCode":"03024400","description":"Mackerel","species":[],"totalNetWeightKg":12.5}]
+                """, "notification.commodities[0].species", "At least one species is required"),
+            Arguments.of("""
+                [{"commodityCode":"03024400","description":"Mackerel",
+                  "species":[{"speciesCode":"MAC","commonName":"Atlantic mackerel",
+                    "scientificName":"Scomber scombrus","netWeightKg":12.5}]}]
+                """, "notification.commodities[0].totalNetWeightKg", "Total net weight is required"),
+            Arguments.of("""
+                [{"commodityCode":"03024400","description":"Mackerel",
+                  "species":[{"speciesCode":"MAC","commonName":"Atlantic mackerel",
+                    "scientificName":"Scomber scombrus","netWeightKg":0}],
+                  "totalNetWeightKg":12.5}]
+                """, "notification.commodities[0].species[0].netWeightKg", "Net weight must be greater than 0"),
+            Arguments.of("""
+                [{"commodityCode":"03024400","description":"Mackerel",
+                  "species":[{"speciesCode":"MAC","commonName":"Mackerel","scientificName":"Scomber",
+                    "netWeightKg":12.5,"netFisheryProductWeightKg":0}],"totalNetWeightKg":12.5}]
+                """, "notification.commodities[0].species[0].netFisheryProductWeightKg",
+                "Net fishery product weight must be greater than 0"),
+            Arguments.of("""
+                [{"commodityCode":"03024400","description":"Mackerel",
+                  "species":[{"speciesCode":"MAC","commonName":"Mackerel","scientificName":"Scomber"}],
+                  "totalNetWeightKg":12.5}]
+                """, "notification.commodities[0].species[0].netWeightKg", "Net weight is required"),
+            Arguments.of("""
+                [{"commodityCode":"03024400","description":"Mackerel",
+                  "species":[{"speciesCode":"MAC","commonName":"Mackerel","scientificName":"Scomber",
+                    "netWeightKg":12.5}],"totalNetWeightKg":999}]
+                """, "notification.commodities[0].totalNetWeightKg",
+                "Total net weight must equal the sum of species weights"),
+            Arguments.of("""
+                [{"commodityCode":"03024400","description":"Mackerel",
+                  "species":[{"speciesCode":"MAC","commonName":"Mackerel","scientificName":"Scomber",
+                    "netWeightKg":12.5,"netFisheryProductWeightKg":10},
+                    {"speciesCode":"COD","commonName":"Cod","scientificName":"Gadus","netWeightKg":1}],
+                  "totalNetWeightKg":13.5,"totalNetFisheryProductWeightKg":11}]
+                """, "notification.commodities[0].totalNetFisheryProductWeightKg",
+                "Total net fishery product weight must equal the sum of species weights"),
+            Arguments.of("""
+                [{"commodityCode":"03024400","description":"Mackerel",
+                  "species":[{"speciesCode":"MAC","commonName":"Mackerel","scientificName":"Scomber",
+                    "netWeightKg":12.5}],"totalNetWeightKg":12.5,"totalNetFisheryProductWeightKg":1}]
+                """, "notification.commodities[0].totalNetFisheryProductWeightKg",
+                "Total net fishery product weight must equal the sum of species weights")
+        );
     }
 
     @Test
@@ -355,13 +574,44 @@ class NotificationControllerTest {
             .andExpect(status().isConflict()).andExpect(jsonPath("$.title").value("Resource Conflict"));
     }
 
-    private Notification notification() {
-        return new Notification(id.toString(), "GBN-FIS-26-AXN04", NotificationStatus.DRAFT,
+    @Test
+    void unavailableCommodityReferenceDataReturnsAServiceUnavailableProblem() throws Exception {
+        when(service.update(any(), any()))
+            .thenThrow(new CommodityReferenceDataUnavailableException("Reference endpoint failed"));
+        mvc.perform(patch("/notifications/{id}", id).contentType(MediaType.APPLICATION_JSON).content("""
+                {"organisationId":"importer","notification":{"commodities":[{
+                  "commodityCode":"03021400","description":"Atlantic salmon",
+                  "species":[{"speciesCode":"SAL","commonName":"Atlantic salmon","scientificName":"Salmo salar",
+                    "netWeightKg":456}],"totalNetWeightKg":456}]}}
+                """))
+            .andExpect(status().isServiceUnavailable())
+            .andExpect(jsonPath("$.detail").value("Commodity reference data is unavailable. Please try again later."));
+    }
+
+    private NotificationAggregate notification() {
+        return new NotificationAggregate(id.toString(), "GBN-FIS-26-AXN04", NotificationStatus.DRAFT,
             "importer", Instant.parse("2026-11-16T16:00:00.123Z"),
             Instant.parse("2026-11-16T16:00:00.123Z"), TransportMode.AIR_FREIGHT);
     }
 
     private String validBody() {
         return "{\"organisationId\":\"importer\",\"notification\":{\"transport\":{\"mode\":\"AIR_FREIGHT\"}}}";
+    }
+
+    static Stream<String> invalidUpdatePayloadsAreRejected() {
+        return Stream.of(
+            """
+            {"organisationId":"","notification":{"transport":{"mode":"AIR_FREIGHT"}}}
+            """,
+            """
+            {"organisationId":" ","notification":{"transport":{"mode":"AIR_FREIGHT"}}}
+            """,
+            """
+            {"organisationId":"importer","notification":null}
+            """,
+            """
+            {"organisationId":"importer","notification":{}}
+            """
+        );
     }
 }

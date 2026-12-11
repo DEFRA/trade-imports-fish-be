@@ -1,9 +1,8 @@
 package uk.gov.defra.trade.imports.fish.be.configuration;
 
+import jakarta.annotation.PostConstruct;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
-
-import jakarta.annotation.PostConstruct;
 
 /**
  * Configuration for structured logging with ECS (Elastic Common Schema) format.

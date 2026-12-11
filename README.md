@@ -97,8 +97,10 @@ mvn clean verify
 Run the application:
 
 ```bash
-mvn spring-boot:run
+ENVIRONMENT=local mvn spring-boot:run
 ```
+
+Setting `ENVIRONMENT=local` explicitly allows [seeded commodity reference data](docs/notification-api.md#commodity-reference-data) if the configured reference data API is unavailable. Docker Compose sets it for the backend service and forwards `REFERENCE_DATA_API_URL` and `COMMODITIES_PATH` when configured.
 
 ### Publishing feature branches
 

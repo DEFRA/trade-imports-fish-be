@@ -46,6 +46,9 @@ services:
       - 'compose/aws.env'
     environment:
       PORT: 8085
+      ENVIRONMENT: local
+      REFERENCE_DATA_API_URL: ${REFERENCE_DATA_API_URL:-}
+      COMMODITIES_PATH: ${COMMODITIES_PATH:-}
 
       MONGO_URI: mongodb://mongodb:27017
 
