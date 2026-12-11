@@ -14,10 +14,12 @@ public record UploadedFile(
     String s3Bucket,
     String errorCode,
     String errorMessage,
+    Boolean removed,
+    String uploadStartedAt,
     Instant deletedAt
 ) {
-    public UploadedFile withoutDeletion() {
+    public UploadedFile withDeletedAt(Instant deletedAt) {
         return new UploadedFile(fileId, filename, contentType, fileStatus, contentLength, checksumSha256,
-            detectedContentType, s3Key, s3Bucket, errorCode, errorMessage, null);
+            detectedContentType, s3Key, s3Bucket, errorCode, errorMessage, removed, uploadStartedAt, deletedAt);
     }
 }

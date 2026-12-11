@@ -47,6 +47,7 @@ Schema-defined optional fields may be retained and returned without making them 
 | Register an upload session | `POST /notifications/{id}/document-uploads` | `201 Created` | `400` invalid request; `404` missing notification; `409` ownership or identifier conflict |
 | Record final upload results | `POST /document-uploads/{uploadId}/document-sets` | `201 Created`; `200 OK` for an identical retry | `400` invalid request; `404` missing or expired session on first creation, or missing notification; `409` ownership or payload conflict |
 | Remove a file from a document set | `DELETE /document-uploads/{uploadId}/document-sets/files/{fileId}?organisationId=` | `204 No Content` (also when already deleted) | `400` missing or blank `organisationId`; `404` missing set, file or notification; `409` other organisation or notification not a draft |
+| Read attached supporting documents | `GET /notifications/{notificationId}/documents?organisationId=` | `200 OK` | `400` invalid UUID or missing/blank `organisationId`; `404` missing notification; `409` other organisation |
 
 POST requires the existing canonical journey UUID in `Idempotency-Key`. That UUID becomes the notification ID. POST success, including replay, retains `Location: /notifications/{id}`.
 
@@ -119,9 +120,20 @@ Content-Type: application/json
   "files": [
     {
       "fileId": "9fcaabe5-77ec-44db-8356-3a6e8dc51b13",
+      "filename": "cert.pdf",
       "fileStatus": "complete",
+      "removed": true,
+      "uploadStartedAt": "2026-12-11T10:09:00Z",
       "s3Bucket": "uploads",
-      "s3Key": "scanned/upload-123/file"
+      "s3Key": "scanned/upload-123/a"
+    },
+    {
+      "fileId": "5ab132be-5f7f-41fc-93c4-123020d57b60",
+      "filename": "cert.pdf",
+      "fileStatus": "complete",
+      "uploadStartedAt": "2026-12-11T10:10:00Z",
+      "s3Bucket": "uploads",
+      "s3Key": "scanned/upload-123/b"
     }
   ]
 }
@@ -131,11 +143,19 @@ The request accepts only `organisationId`, `uploadStatus` and a non-empty `files
 `organisationId` must be a non-blank JSON string. Only final results are accepted: the upload
 status must be `ready`, and each file must have a unique UUID and status `complete` or `rejected`.
 Optional file fields are `filename`, `contentType`, `detectedContentType`, `checksumSha256`,
-`errorCode`, `errorMessage` and `contentLength` (a non-negative integer). `errorCode` and
-`errorMessage` must be JSON strings and are stored with the file so that the reason for an
+`errorCode`, `errorMessage`, `contentLength` (a non-negative integer), `removed` (a boolean) and
+`uploadStartedAt`. `errorCode` and `errorMessage` must be JSON strings and are stored with the file so that the reason for an
 uploader rejection is preserved. A `complete` file requires non-blank `s3Bucket` and
 `s3Key`. A `rejected` file must not include an S3 location. Unknown fields, including
 `hasError` and `errorParams`, are rejected.
+
+For FISB-78, the frontend sends the final set when CDP reports `ready`, before Save and continue.
+Send `removed: true` for a file the importer removed before attachment. The backend sets
+`deletedAt` from its own clock and keeps the file's final result for audit without attaching it.
+Send each file's `uploadStartedAt` as an ISO-8601 UTC timestamp captured when that file starts
+uploading (on selection) and reuse it on retry. Older callers may omit the field. A supplied
+invalid value, including `null` or a non-UTC offset, returns `400`. The original instant is stored
+without losing fractional-second precision.
 
 First creation requires a registered session less than 24 hours old and records the notification
 reference number on the set. When upgrading a local environment from the previous registration
@@ -144,21 +164,23 @@ starting the new backend. This clears legacy indexes and invalidates outstanding
 without deleting notifications or saved document sets.
 The notification must exist and belong to the asserted organisation on both first creation
 and retry. First creation requires a draft notification. In a single MongoDB transaction, it
-saves the set and appends its complete files to `notification.documents` in request order,
+saves the set and appends its complete, non-deleted files to `notification.documents` in request order,
 creating the list if missing. Each new entry contains the saved `fileId` as `documentId` and
 `CATCH_CERTIFICATE` as `documentType`. Existing entries are preserved. If any ID to be appended
 is already attached to this notification, the request returns `409` and neither write is kept.
 Concurrent uploads with distinct IDs can both succeed without losing either append. If they
 share a document ID, only one can attach it. A concurrent draft edit is preserved; if a state
 change takes the notification out of draft before the append, the new save returns `409`.
-Rejected files stay in the set and are not attached. An all-rejected set saves without changing
-the notification; `updatedAt` advances only when entries are appended.
+Rejected and removed files stay in the set and are not attached. A set with no attachable files
+saves without changing the notification; `updatedAt` advances only when entries are appended.
 
 Each upload has at most one set; the same status and ordered file list can be retried after the
 session expires or is deleted. An identical retry is read-only and returns `200` even if the
 notification is no longer a draft. It does not backfill attachments for historical sets.
-Omitted and explicit `null` optional file fields are equivalent. A different valid payload
-returns `409`. Both `201` and `200` have an empty body and no `Location` header. Sets do not
+Except for `uploadStartedAt`, omitted and explicit `null` optional file fields are equivalent.
+An identical retry that omitted `uploadStartedAt` still returns `200` without rewriting the set.
+Changing the recorded time or removal flag is a different payload and returns `409`. Both `201`
+and `200` have an empty body and no `Location` header. Sets do not
 expire. The only change this API makes to a saved set is marking a file as deleted (see below); deleted files stay in the set.
 
 ### Remove a file from a document set
@@ -176,14 +198,45 @@ a file that is not in the set returns `404`. Repeating the request for a file th
 returns `204` and changes nothing.
 
 The file entry is kept, with its scan result (`fileStatus`) and metadata, as an audit record, so a set
-is never emptied. A retry of the original `POST` for that upload compares the payload ignoring
-`deletedAt`: an identical retry returns `200` without re-attaching the file, and a different payload
-returns `409`. The file's S3 object is not deleted.
+is never emptied. A retry of the original `POST` for that upload compares the payload including
+the original `removed` flag but ignoring `deletedAt`: an identical retry returns `200` without
+re-attaching the file, and a different payload returns `409`. The file's S3 object is not deleted.
 
 This endpoint is for trusted internal callers. The organisation assertion is not authentication,
 and the backend does not verify CDP scan results or S3 objects. Verify that platform access
 controls restrict the endpoint and confirm the platform request-size limit before deployment.
 There is no product-specific file-count limit.
+
+### Read attached supporting documents
+
+```http
+GET /notifications/8d2804a9-4bf1-4e31-b89a-bf609df32873/documents?organisationId=importer
+```
+
+```json
+{
+  "documents": [
+    {
+      "fileId": "5ab132be-5f7f-41fc-93c4-123020d57b60",
+      "uploadId": "upload-123",
+      "filename": "cert.pdf",
+      "uploadStartedAt": "2026-12-11T10:10:00Z"
+    }
+  ]
+}
+```
+
+The trusted frontend supplies the represented `organisationId`. The backend checks it against
+the notification owner before reading document metadata. This is an ownership assertion, not
+authentication. Missing or blank `organisationId` or an invalid notification ID returns `400`,
+an unknown notification returns `404`, and an ownership mismatch returns `409` without metadata.
+
+The response contains only uploaded files still attached to the notification and not deleted,
+in attachment order. A notification with no attached uploads returns `{"documents":[]}`.
+The backend returns all four keys, with `null` for a missing historical `filename` or
+`uploadStartedAt`; it does not omit the row or infer a timestamp. The read does not depend on
+the uploader session or the frontend cache. It never includes storage locations, checksums,
+content types or scan errors. Display the filename as text.
 
 ### First-save example
 

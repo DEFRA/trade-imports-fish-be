@@ -9,7 +9,10 @@ import com.mongodb.WriteConcern;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.bson.Document;
 import org.springframework.dao.DataAccessException;
@@ -22,8 +25,11 @@ import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Service;
 import uk.gov.defra.trade.imports.fish.be.controller.dto.CreateDocumentSetRequest;
+import uk.gov.defra.trade.imports.fish.be.controller.dto.NotificationDocumentsResponse;
+import uk.gov.defra.trade.imports.fish.be.controller.dto.NotificationDocumentsResponse.AttachedDocument;
 import uk.gov.defra.trade.imports.fish.be.controller.dto.RegisterUploadRequest;
 import uk.gov.defra.trade.imports.fish.be.controller.dto.UploadedFileFields;
+import uk.gov.defra.trade.imports.fish.be.domain.DocumentRef;
 import uk.gov.defra.trade.imports.fish.be.domain.DocumentSet;
 import uk.gov.defra.trade.imports.fish.be.domain.DocumentType;
 import uk.gov.defra.trade.imports.fish.be.domain.FileStatus;
@@ -51,6 +57,25 @@ public class DocumentService {
     private final DocumentSetRepository documentSets;
     private final MongoTemplate mongoTemplate;
     private final Clock clock;
+
+    public NotificationDocumentsResponse getDocuments(UUID notificationId, String organisationId) {
+        var notification = findOwnedNotification(notificationId, organisationId);
+        var references = notification.getNotification().documents();
+        if (references == null || references.isEmpty()) {
+            return new NotificationDocumentsResponse(List.of());
+        }
+
+        var attachedIds = references.stream().map(DocumentRef::documentId).collect(Collectors.toSet());
+        var metadataById = documentSets.findAllByNotificationReferenceNumber(notification.getReference()).stream()
+            .flatMap(set -> set.files().stream()
+                .filter(file -> file.fileStatus() == FileStatus.COMPLETE && file.deletedAt() == null
+                    && attachedIds.contains(file.fileId()))
+                .map(file -> new AttachedDocument(file.fileId(), set.uploadId(), file.filename(), file.uploadStartedAt())))
+            .collect(Collectors.toMap(AttachedDocument::fileId, Function.identity()));
+
+        return new NotificationDocumentsResponse(references.stream()
+            .map(ref -> metadataById.get(ref.documentId())).filter(Objects::nonNull).toList());
+    }
 
     public void register(UUID notificationId, RegisterUploadRequest request) {
         var notification = findOwnedNotification(notificationId, request.organisationId());
@@ -110,9 +135,11 @@ public class DocumentService {
                 throw new ConflictException("Only a draft belonging to the same organisation can be updated");
             }
 
+            var savedFiles = files.stream()
+                .map(file -> Boolean.TRUE.equals(file.removed()) ? file.withDeletedAt(createdAt) : file).toList();
             operations.insert(new DocumentSet(null, session.uploadId(), notification.getReference(),
-                createdAt, request.uploadStatus(), files));
-            appendDocuments(operations, draftQuery, files);
+                createdAt, request.uploadStatus(), savedFiles));
+            appendDocuments(operations, draftQuery, savedFiles);
             return true;
         } catch (DataAccessException exception) {
             throw unwrapTransient(exception);
@@ -189,7 +216,8 @@ public class DocumentService {
     }
 
     private void appendDocuments(MongoOperations operations, Query draftQuery, List<UploadedFile> files) {
-        var documentIds = files.stream().filter(file -> file.fileStatus() == FileStatus.COMPLETE)
+        var documentIds = files.stream()
+            .filter(file -> file.fileStatus() == FileStatus.COMPLETE && file.deletedAt() == null)
             .map(UploadedFile::fileId).toList();
         if (documentIds.isEmpty()) {
             return;
@@ -223,7 +251,7 @@ public class DocumentService {
         if (!request.organisationId().equals(notification.getOrganisationId())) {
             throw new ConflictException("Notification belongs to another organisation");
         }
-        var storedFiles = existing.files().stream().map(UploadedFile::withoutDeletion).toList();
+        var storedFiles = existing.files().stream().map(file -> file.withDeletedAt(null)).toList();
         if (existing.uploadStatus() != request.uploadStatus() || !storedFiles.equals(files)) {
             throw new ConflictException("Upload already has a document set with different results");
         }
