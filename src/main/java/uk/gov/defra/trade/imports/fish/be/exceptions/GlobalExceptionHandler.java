@@ -50,6 +50,19 @@ public class GlobalExceptionHandler {
     return problemDetail;
   }
 
+  @ExceptionHandler(BadRequestException.class)
+  public ProblemDetail handleBadRequest(BadRequestException ex) {
+    String traceId = MDC.get(MDC_TRACE_ID);
+    log.warn("Invalid request (trace: {}): {}", traceId, ex.getMessage());
+    ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
+    problemDetail.setType(URI.create("https://api.cdp.defra.cloud/problems/validation-error"));
+    problemDetail.setTitle("Validation Error");
+    if (traceId != null) {
+      problemDetail.setProperty(TRACE_ID_PROPERTY, traceId);
+    }
+    return problemDetail;
+  }
+
   /**
    * Handle validation errors (400 Bad Request).
    */
