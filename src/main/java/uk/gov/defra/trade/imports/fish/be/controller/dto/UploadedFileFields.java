@@ -89,7 +89,7 @@ public record UploadedFileFields(
                     // Store the exact instant: BSON dates would truncate sub-millisecond precision.
                     return timestamp.toInstant().toString();
                 }
-            } catch (DateTimeParseException exception) {
+            } catch (DateTimeParseException _) {
                 throw context.weirdStringException(value, String.class, "must be an ISO-8601 UTC timestamp");
             }
             throw context.weirdStringException(value, String.class, "must be an ISO-8601 UTC timestamp");

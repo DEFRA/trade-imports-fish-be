@@ -49,6 +49,7 @@ import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.ResultActions;
+import uk.gov.defra.trade.imports.fish.be.domain.DocumentRef;
 import uk.gov.defra.trade.imports.fish.be.domain.NotificationAggregate;
 import uk.gov.defra.trade.imports.fish.be.domain.UploadSession;
 import uk.gov.defra.trade.imports.fish.be.domain.repository.NotificationRepository;
@@ -300,6 +301,28 @@ class DocumentIT extends IntegrationBase {
     }
 
     @Test
+    void listsOnlyFilesWithBothAnAttachmentAndStoredMetadata() throws Exception {
+        String notificationId = UUID.randomUUID().toString();
+        String uploadId = "stale-attachments-" + notificationId;
+        create(notificationId);
+        registerUpload(notificationId, uploadId, 201);
+        postDocumentSet(uploadId, documentSetBody(COMPLETE_FILE, COMPLETE_FILE.replace(COMPLETE_FILE_ID, SECOND_FILE_ID)))
+            .andExpect(status().isCreated());
+
+        var unmatched = new Document("documentId", UUID.randomUUID().toString())
+            .append("documentType", "CATCH_CERTIFICATE");
+        var matched = new Document("documentId", SECOND_FILE_ID).append("documentType", "CATCH_CERTIFICATE");
+        mongoTemplate.getCollection("notifications").updateOne(new Document("_id", notificationId),
+            new Document("$set", new Document("notification.documents", List.of(unmatched, matched))));
+
+        getDocuments(notificationId, "represented-importer")
+            .andExpect(status().isOk())
+            .andExpect(content().json("""
+                {"documents":[{"fileId":"%s","uploadId":"%s","filename":null,"uploadStartedAt":null}]}
+                """.formatted(SECOND_FILE_ID, uploadId), JsonCompareMode.STRICT));
+    }
+
+    @Test
     void appendsOnlyCompleteFilesInOrderAndPreservesExistingDocuments() throws Exception {
         String notificationId = UUID.randomUUID().toString();
         timeSource = () -> Instant.now().minusSeconds(10);
@@ -488,7 +511,7 @@ class DocumentIT extends IntegrationBase {
         }
 
         var documentIds = repository.findById(notificationId).orElseThrow().getNotification().documents().stream()
-            .map(document -> document.documentId()).toList();
+            .map(DocumentRef::documentId).toList();
         assertThat(documentIds).containsExactlyInAnyOrderElementsOf(sameFileId
             ? List.of(COMPLETE_FILE_ID) : List.of(COMPLETE_FILE_ID, SECOND_FILE_ID));
         assertThat(mongoTemplate.getCollection("document_sets").countDocuments(
@@ -657,6 +680,39 @@ class DocumentIT extends IntegrationBase {
         postDocumentSet(uploadId, body).andExpect(status().isBadRequest());
     }
 
+    @Test
+    void reportsBothRequiredFieldsWhenUploadResultsAreMissing() throws Exception {
+        postDocumentSet("incomplete-upload", """
+            {"organisationId":"represented-importer"}
+            """)
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.errors.uploadStatus").value("must not be null"))
+            .andExpect(jsonPath("$.errors.files").value("must not be empty"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("inconsistentUploadResults")
+    void reportsWhichFieldMakesAnUploadResultInvalid(String field, String message, String body) throws Exception {
+        postDocumentSet("inconsistent-upload", body)
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.errors['" + field + "']").value(message));
+    }
+
+    private static Stream<Arguments> inconsistentUploadResults() {
+        return Stream.of(
+            Arguments.of("uploadStatus", "must be ready", COMPLETE_SET.replace("\"ready\"", "\"initiated\"")),
+            Arguments.of("files[0].fileId", "must not be null",
+                documentSetBody(COMPLETE_FILE.replace("\"fileId\":\"" + COMPLETE_FILE_ID + "\",", ""))),
+            Arguments.of("files[0].s3Bucket", "must not be blank for a complete file",
+                documentSetBody(COMPLETE_FILE.replace("\"uploads\"", "\" \""))),
+            Arguments.of("files[0].s3Key", "must not be blank for a complete file",
+                documentSetBody(COMPLETE_FILE.replace(",\"s3Key\":\"scanned/file\"", ""))),
+            Arguments.of("files[0].fileStatus", "rejected files must not include an S3 location",
+                documentSetBody(COMPLETE_FILE.replace("\"complete\"", "\"rejected\"")
+                    .replace("\"s3Bucket\":\"uploads\",", "")))
+        );
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"\"true\"", "1", "[]", "{}"})
     void rejectsNonBooleanRemovalFlagsWithoutWritingTheSet(String value) throws Exception {
@@ -779,6 +835,9 @@ class DocumentIT extends IntegrationBase {
         removeFile("remove-last-upload", "9020ed91-f6f6-4f0f-8132-f24afb751aeb", "represented-importer")
             .andExpect(status().isNoContent());
 
+        getDocuments(notificationId, "represented-importer")
+            .andExpect(status().isOk())
+            .andExpect(content().json("{\"documents\":[]}", JsonCompareMode.STRICT));
         assertThat(storedFileIds("remove-last-upload")).isEmpty();
         var files = mongoTemplate.getCollection("document_sets").find(new Document("uploadId", "remove-last-upload"))
             .first().getList("files", Document.class);
@@ -840,6 +899,20 @@ class DocumentIT extends IntegrationBase {
 
         assertThat(notifications.find(byId).first()).isEqualTo(before);
         assertThat(storedFileIds("remove-submitted-upload")).containsExactly(COMPLETE_FILE_ID);
+    }
+
+    @Test
+    void cannotRemoveAFileWhenItsNotificationNoLongerExists() throws Exception {
+        String notificationId = UUID.randomUUID().toString();
+        String uploadId = "orphaned-upload-" + notificationId;
+        create(notificationId);
+        registerUpload(notificationId, uploadId, 201);
+        postDocumentSet(uploadId, COMPLETE_SET).andExpect(status().isCreated());
+        repository.deleteById(notificationId);
+
+        removeFile(uploadId, COMPLETE_FILE_ID, "represented-importer")
+            .andExpect(status().isNotFound())
+            .andExpect(jsonPath("$.type").value("https://api.cdp.defra.cloud/problems/not-found"));
     }
 
     private ResultActions removeFile(String uploadId, String fileId, String organisationId) throws Exception {
