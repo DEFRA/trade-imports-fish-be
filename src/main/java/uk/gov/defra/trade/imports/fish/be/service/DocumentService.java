@@ -46,6 +46,8 @@ import uk.gov.defra.trade.imports.fish.be.exceptions.NotFoundException;
 @RequiredArgsConstructor
 public class DocumentService {
     private static final String DOCUMENTS_PATH = "notification.documents";
+    private static final String ORGANISATION_ID_FIELD = "organisationId";
+    private static final String REFERENCE_FIELD = "reference";
     private static final TransactionOptions DOCUMENT_SET_TRANSACTION = TransactionOptions.builder()
         .readConcern(ReadConcern.SNAPSHOT)
         .readPreference(ReadPreference.primary())
@@ -81,7 +83,7 @@ public class DocumentService {
         var notification = findOwnedNotification(notificationId, request.organisationId());
         try {
             uploadSessions.insert(new UploadSession(request.uploadId(), notification.getId(), clock.instant()));
-        } catch (DuplicateKeyException exception) {
+        } catch (DuplicateKeyException _) {
             throw new ConflictException("An upload session already exists for the uploadId");
         }
     }
@@ -123,9 +125,9 @@ public class DocumentService {
             }
 
             var draftQuery = primaryQuery(Criteria.where("_id").is(session.notificationId())
-                .and("organisationId").is(request.organisationId())
+                .and(ORGANISATION_ID_FIELD).is(request.organisationId())
                 .and("status").is(NotificationStatus.DRAFT));
-            draftQuery.fields().include("reference");
+            draftQuery.fields().include(REFERENCE_FIELD);
             var notification = operations.findOne(draftQuery, NotificationAggregate.class);
             if (notification == null) {
                 if (!operations.exists(primaryQuery(Criteria.where("_id").is(session.notificationId())),
@@ -166,8 +168,8 @@ public class DocumentService {
                 .orElseThrow(() -> new NotFoundException("No file " + fileId + " in document set " + uploadId));
 
             var reference = set.notificationReferenceNumber();
-            var draftCriteria = Criteria.where("reference").is(reference)
-                .and("organisationId").is(organisationId).and("status").is(NotificationStatus.DRAFT);
+            var draftCriteria = Criteria.where(REFERENCE_FIELD).is(reference)
+                .and(ORGANISATION_ID_FIELD).is(organisationId).and("status").is(NotificationStatus.DRAFT);
             if (!operations.exists(primaryQuery(draftCriteria), NotificationAggregate.class)) {
                 throw draftUnavailable(operations, reference);
             }
@@ -197,8 +199,8 @@ public class DocumentService {
     }
 
     private RuntimeException draftUnavailable(MongoOperations operations, String reference) {
-        var query = primaryQuery(Criteria.where("reference").is(reference));
-        query.fields().include("organisationId");
+        var query = primaryQuery(Criteria.where(REFERENCE_FIELD).is(reference));
+        query.fields().include(ORGANISATION_ID_FIELD);
         var notification = operations.findOne(query, NotificationAggregate.class);
         if (notification == null) {
             return new NotFoundException("Notification not found with reference: " + reference);
@@ -242,8 +244,8 @@ public class DocumentService {
     private boolean replay(MongoOperations operations, DocumentSet existing, CreateDocumentSetRequest request,
         List<UploadedFile> files) {
         var reference = existing.notificationReferenceNumber();
-        var query = primaryQuery(Criteria.where("reference").is(reference));
-        query.fields().include("organisationId");
+        var query = primaryQuery(Criteria.where(REFERENCE_FIELD).is(reference));
+        query.fields().include(ORGANISATION_ID_FIELD);
         var notification = operations.findOne(query, NotificationAggregate.class);
         if (notification == null) {
             throw new NotFoundException("Notification not found with reference: " + reference);
