@@ -149,13 +149,18 @@ uploader rejection is preserved. A `complete` file requires non-blank `s3Bucket`
 `s3Key`. A `rejected` file must not include an S3 location. Unknown fields, including
 `hasError` and `errorParams`, are rejected.
 
-For FISB-78, the frontend sends the final set when CDP reports `ready`, before Save and continue.
-Send `removed: true` for a file the importer removed before attachment. The backend sets
-`deletedAt` from its own clock and keeps the file's final result for audit without attaching it.
-Send each file's `uploadStartedAt` as an ISO-8601 UTC timestamp captured when that file starts
-uploading (on selection) and reuse it on retry. Older callers may omit the field. A supplied
-invalid value, including `null` or a non-UTC offset, returns `400`. The original instant is stored
-without losing fractional-second precision.
+For FISB-78, the frontend sends the final set when CDP reports `ready`, before
+Save and continue. Send `removed: true` for a file the importer removed before
+the first set write. The backend sets `deletedAt` from its own clock and keeps
+the file's final result for audit without attaching it. Send each file's
+`uploadStartedAt` as an ISO-8601 UTC timestamp and reuse it on retry. With
+JavaScript the importer frontend records selection time. Without JavaScript the
+browser posts directly to CDP, so the frontend uses the first redirect back from
+the uploader as an approximation of submission time. This includes transfer time
+and is not the scan completion time. The backend stores the supplied instant in
+either case. Older callers may omit the field. A supplied invalid value,
+including `null` or a non-UTC offset, returns `400`. The original instant is
+stored without losing fractional-second precision.
 
 First creation requires a registered session less than 24 hours old and records the notification
 reference number on the set. When upgrading a local environment from the previous registration
@@ -182,6 +187,11 @@ An identical retry that omitted `uploadStartedAt` still returns `200` without re
 Changing the recorded time or removal flag is a different payload and returns `409`. Both `201`
 and `200` have an empty body and no `Location` header. Sets do not
 expire. The only change this API makes to a saved set is marking a file as deleted (see below); deleted files stay in the set.
+
+If a user removes a file after a write whose outcome is unknown, replay the
+original request unchanged. After `200` or `201`, use the file `DELETE` below.
+Do not add `removed: true` to a retry: the first write may already have
+committed.
 
 ### Remove a file from a document set
 
