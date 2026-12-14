@@ -61,6 +61,8 @@ Inspect the command output for AWS CLI errors. The hook tolerates failures, and 
 
 Run unit tests with `mvn test`. Run `mvn clean verify` to include integration tests, which need a Docker-compatible runtime for Testcontainers. The build is configured in [`pom.xml`](https://github.com/DEFRA/trade-imports-fish-be/blob/main/pom.xml).
 
+The `verify` phase writes `target/site/jacoco/jacoco.xml` after both unit and integration tests complete. SonarCloud imports this report for coverage. The same phase also enforces a minimum bundle line coverage of 65%. The POM also configures Spotless to format Markdown under `docs/` (`mvn spotless:check`, `mvn spotless:apply`).
+
 The [Check Pull Request workflow](https://github.com/DEFRA/trade-imports-fish-be/blob/main/.github/workflows/check-pull-request.yml) runs on pull requests targeting `main` when opened, edited, reopened, synchronised or marked ready for review. It uses Corretto 25 to run `mvn -B -e clean verify`, then builds the Docker image without cache. It skips the SonarCloud scan for `dependabot[bot]`. Dependency Review is configured to comment on the pull request and fail at moderate severity or above.
 
 ## Building and publishing
