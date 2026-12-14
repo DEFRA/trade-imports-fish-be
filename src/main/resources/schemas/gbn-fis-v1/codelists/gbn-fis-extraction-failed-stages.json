@@ -1,0 +1,37 @@
+{
+  "$id": "https://refdata.tbc.defra.gov.uk/gbn-fis-extraction-failed-stages",
+  "title": "GBN-FIS extraction failed stages",
+  "description": "Values for failedStage in the GBN-FIS profile. This file is the working source of truth in the absence of a live Defra reference-data service; when that service goes live at https://refdata.tbc.defra.gov.uk/, this file is retired and the URL stays the same.",
+  "values": [
+    {
+      "code": "PREFLIGHT",
+      "label": "Preflight",
+      "description": "File checks before reading."
+    },
+    {
+      "code": "OCR",
+      "label": "Ocr",
+      "description": "Text recognition."
+    },
+    {
+      "code": "CLASSIFICATION",
+      "label": "Classification",
+      "description": "Document type classification."
+    },
+    {
+      "code": "SEGMENTATION",
+      "label": "Segmentation",
+      "description": "Splitting a file into documents."
+    },
+    {
+      "code": "EXTRACTION",
+      "label": "Extraction",
+      "description": "Reading the fields."
+    },
+    {
+      "code": "SCORING",
+      "label": "Scoring",
+      "description": "Confidence scoring."
+    }
+  ]
+}

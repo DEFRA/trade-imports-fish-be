@@ -27,7 +27,6 @@ public class NotificationAggregate {
     private Instant createdAt;
     private Instant updatedAt;
     private Notification notification;
-    private String importerOrganisationId;
     private Map<String, Object> createdBy;
     private Integer concurrencyToken;
     private Instant submittedAt;

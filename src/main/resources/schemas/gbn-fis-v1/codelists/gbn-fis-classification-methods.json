@@ -1,0 +1,22 @@
+{
+  "$id": "https://refdata.tbc.defra.gov.uk/gbn-fis-classification-methods",
+  "title": "GBN-FIS classification methods",
+  "description": "Values for classificationMethod in the GBN-FIS profile. This file is the working source of truth in the absence of a live Defra reference-data service; when that service goes live at https://refdata.tbc.defra.gov.uk/, this file is retired and the URL stays the same.",
+  "values": [
+    {
+      "code": "MODEL",
+      "label": "Model",
+      "description": "The type was decided by the classification model."
+    },
+    {
+      "code": "MODEL_AGREES_WITH_DECLARED",
+      "label": "Model agrees with declared",
+      "description": "The model agreed with the type the user declared."
+    },
+    {
+      "code": "DECLARED_ONLY",
+      "label": "Declared only",
+      "description": "The type the user declared was used without classification."
+    }
+  ]
+}

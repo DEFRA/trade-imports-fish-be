@@ -1,0 +1,15 @@
+{
+  "$model": "defra/certificate-internal/1",
+  "$type": "gbn-fis",
+  "exchangedDocument": {
+    "identifier": "GBN-FIS-26-7K2Q9X",
+    "notificationStatusCode": "DRAFT"
+  },
+  "specifiedConsignment": {
+    "mainCarriageLogisticsTransportMovement": [
+      {
+        "modeCode": 1
+      }
+    ]
+  }
+}

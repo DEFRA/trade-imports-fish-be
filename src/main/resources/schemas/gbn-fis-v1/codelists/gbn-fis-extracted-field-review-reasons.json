@@ -1,0 +1,22 @@
+{
+  "$id": "https://refdata.tbc.defra.gov.uk/gbn-fis-extracted-field-review-reasons",
+  "title": "GBN-FIS extracted field review reasons",
+  "description": "Values for reviewReason in the GBN-FIS profile. This file is the working source of truth in the absence of a live Defra reference-data service; when that service goes live at https://refdata.tbc.defra.gov.uk/, this file is retired and the URL stays the same.",
+  "values": [
+    {
+      "code": "LOW_CONFIDENCE",
+      "label": "Low confidence",
+      "description": "The value was read with low confidence."
+    },
+    {
+      "code": "MISSING",
+      "label": "Missing",
+      "description": "The value was not found on the document."
+    },
+    {
+      "code": "INVALID",
+      "label": "Invalid",
+      "description": "The value read is not valid."
+    }
+  ]
+}

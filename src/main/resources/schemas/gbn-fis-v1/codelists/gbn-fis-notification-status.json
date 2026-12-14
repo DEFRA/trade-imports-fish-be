@@ -1,0 +1,22 @@
+{
+  "$id": "https://refdata.tbc.defra.gov.uk/gbn-fis-notification-status",
+  "title": "GBN-FIS notification status",
+  "description": "Values for notificationStatusCode in the GBN-FIS profile. This file is the working source of truth in the absence of a live Defra reference-data service; when that service goes live at https://refdata.tbc.defra.gov.uk/, this file is retired and the URL stays the same.",
+  "values": [
+    {
+      "code": "DRAFT",
+      "label": "Draft",
+      "description": "Being completed. Not visible to the port health authority."
+    },
+    {
+      "code": "SUBMITTED",
+      "label": "Submitted",
+      "description": "Formally submitted for review."
+    },
+    {
+      "code": "DELETED",
+      "label": "Deleted",
+      "description": "Removed by the user. Terminal state."
+    }
+  ]
+}

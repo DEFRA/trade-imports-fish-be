@@ -1,0 +1,339 @@
+{
+  "$model": "defra/certificate-internal/1",
+  "$type": "gbn-fis",
+  "exchangedDocument": {
+    "identifier": "GBN-FIS-26-S7M3KW",
+    "notificationStatusCode": "DRAFT",
+    "referenceDocument": [
+      {
+        "typeCode": "CATCH_CERTIFICATE",
+        "urlId": "https://refdata.tbc.defra.gov.uk/gbn-fis-document-types",
+        "documentId": "CC-ES-2026-0412206-01",
+        "documentTypeSource": "CLASSIFIED",
+        "fileId": "e5a2c7d9-1b84-4f36-9c0d-8a3e6b2f7d41",
+        "pageFrom": 1,
+        "pageTo": 4,
+        "reviewStatus": "NEEDS_REVIEW",
+        "extraction": {
+          "status": "COMPLETED",
+          "jobId": "9e4b2d17-6c83-4a5f-b1e2-7d0f3a8c5e64",
+          "segmentId": "c4971256-98fe-55d9-946b-516b0845037a",
+          "fileRevision": 1,
+          "classificationConfidence": 0.85,
+          "overallConfidence": 0.66,
+          "needsReviewFieldCount": 3,
+          "completedAt": "2026-12-08T10:40:48Z",
+          "segmentIndex": 0,
+          "segmentStatus": "EXTRACTED",
+          "classificationMethod": "MODEL_AGREES_WITH_DECLARED",
+          "extractedFields": [
+            {
+              "name": "documentNumber",
+              "value": "ES-CC-2026-0412206",
+              "confidence": 0.99,
+              "sourcePage": 1,
+              "needsReview": false,
+              "targetPath": "exchangedDocument.referenceDocument[0].identifier",
+              "disposition": "SUGGESTED"
+            },
+            {
+              "name": "validatingAuthority",
+              "value": "Secretaría General de Pesca (SGP), Calle Velázquez 144, 28006 Madrid, Spain",
+              "confidence": 0.9,
+              "sourcePage": 1,
+              "needsReview": false,
+              "targetPath": null,
+              "disposition": "SUGGESTED"
+            },
+            {
+              "name": "vesselName",
+              "value": "Nuevo Peixe Mar",
+              "confidence": 0.94,
+              "sourcePage": 1,
+              "needsReview": false,
+              "targetPath": null,
+              "disposition": "SUGGESTED"
+            },
+            {
+              "name": "imoNumber",
+              "value": "IMO 9512346",
+              "normalisedValue": "9512346",
+              "confidence": 0.95,
+              "sourcePage": 1,
+              "needsReview": false,
+              "targetPath": null,
+              "disposition": "SUGGESTED"
+            },
+            {
+              "name": "flagState",
+              "value": "Spain",
+              "normalisedValue": "ES",
+              "confidence": 0.97,
+              "sourcePage": 1,
+              "needsReview": false,
+              "targetPath": null,
+              "disposition": "SUGGESTED"
+            },
+            {
+              "name": "callSign",
+              "value": "EADX",
+              "confidence": 0.89,
+              "sourcePage": 1,
+              "needsReview": false,
+              "targetPath": null,
+              "disposition": "SUGGESTED"
+            },
+            {
+              "name": "fishingLicence",
+              "value": "ES-LIC-GS-2026-0219",
+              "confidence": 0.93,
+              "sourcePage": 1,
+              "needsReview": false,
+              "targetPath": null,
+              "disposition": "SUGGESTED"
+            },
+            {
+              "name": "catchArea",
+              "value": "FAO 27.7.j and 27.7.k – Gran Sol, Irish EEZ / NEAFC",
+              "confidence": 0.74,
+              "sourcePage": 1,
+              "needsReview": true,
+              "reviewReason": "LOW_CONFIDENCE",
+              "targetPath": null,
+              "disposition": "SUGGESTED"
+            },
+            {
+              "name": "catchDates",
+              "value": "20/11/2026 – 01/12/2026",
+              "confidence": 0.91,
+              "sourcePage": 1,
+              "needsReview": false,
+              "targetPath": null,
+              "disposition": "SUGGESTED"
+            },
+            {
+              "name": "species",
+              "occurrence": 0,
+              "value": "European hake (Merluccius merluccius) – HKE",
+              "confidence": 0.93,
+              "sourcePage": 1,
+              "needsReview": false,
+              "targetPath": "specifiedConsignment.includedConsignmentItem[0].includedTradeLineItem[0].scientificName",
+              "disposition": "SUGGESTED"
+            },
+            {
+              "name": "species",
+              "occurrence": 1,
+              "value": "Atlantic cod (Gadus morhua) – COD",
+              "confidence": 0.92,
+              "sourcePage": 1,
+              "needsReview": false,
+              "targetPath": "specifiedConsignment.includedConsignmentItem[0].includedTradeLineItem[1].scientificName",
+              "disposition": "SUGGESTED"
+            },
+            {
+              "name": "species",
+              "occurrence": 2,
+              "value": "Atlantic mackerel (Scomber scombrus) – MAC",
+              "confidence": 0.92,
+              "sourcePage": 1,
+              "needsReview": false,
+              "targetPath": "specifiedConsignment.includedConsignmentItem[0].includedTradeLineItem[2].scientificName",
+              "disposition": "SUGGESTED"
+            },
+            {
+              "name": "netCatchWeight",
+              "occurrence": 0,
+              "value": "14,280",
+              "normalisedValue": 14280,
+              "confidence": 0.9,
+              "sourcePage": 1,
+              "needsReview": false,
+              "targetPath": "specifiedConsignment.includedConsignmentItem[0].includedTradeLineItem[0].netWeight.value",
+              "disposition": "SUGGESTED"
+            },
+            {
+              "name": "netCatchWeight",
+              "occurrence": 1,
+              "value": "1,760",
+              "normalisedValue": 1760,
+              "confidence": 0.88,
+              "sourcePage": 1,
+              "needsReview": false,
+              "targetPath": "specifiedConsignment.includedConsignmentItem[0].includedTradeLineItem[1].netWeight.value",
+              "disposition": "SUGGESTED"
+            },
+            {
+              "name": "netCatchWeight",
+              "occurrence": 2,
+              "value": "1,180",
+              "normalisedValue": 1180,
+              "confidence": 0.69,
+              "sourcePage": 1,
+              "needsReview": true,
+              "reviewReason": "LOW_CONFIDENCE",
+              "targetPath": "specifiedConsignment.includedConsignmentItem[0].includedTradeLineItem[2].netWeight.value",
+              "disposition": "SUGGESTED"
+            },
+            {
+              "name": "portOfLanding",
+              "value": "Burela (ES)",
+              "confidence": 0.94,
+              "sourcePage": 1,
+              "needsReview": false,
+              "targetPath": "specifiedConsignment.landingLocation.name",
+              "disposition": "SUGGESTED"
+            },
+            {
+              "name": "dateOfLanding",
+              "value": "04/12/2026",
+              "normalisedValue": "2026-12-04",
+              "confidence": 0.95,
+              "sourcePage": 1,
+              "needsReview": false,
+              "targetPath": "specifiedConsignment.landingDate",
+              "disposition": "SUGGESTED"
+            },
+            {
+              "name": "transportDocumentRef",
+              "value": "CMR-ES-2026-LU-11208",
+              "confidence": 0.96,
+              "sourcePage": 3,
+              "needsReview": false,
+              "targetPath": "specifiedConsignment.mainCarriageLogisticsTransportMovement[0].transportContractRelatedReferencedDocument[0].identifier",
+              "disposition": "SUGGESTED"
+            },
+            {
+              "name": "transportRegistration",
+              "value": "ES 4821 LKD",
+              "confidence": 0.66,
+              "sourcePage": 3,
+              "needsReview": true,
+              "reviewReason": "LOW_CONFIDENCE",
+              "targetPath": "specifiedConsignment.mainCarriageLogisticsTransportMovement[0].identifier",
+              "disposition": "SUGGESTED"
+            }
+          ]
+        }
+      }
+    ],
+    "extractionJob": [
+      {
+        "jobId": "9e4b2d17-6c83-4a5f-b1e2-7d0f3a8c5e64",
+        "fileId": "e5a2c7d9-1b84-4f36-9c0d-8a3e6b2f7d41",
+        "fileRevision": 1,
+        "outcome": "SUCCEEDED_WITH_REVIEW",
+        "isBundle": false,
+        "pageCount": 4,
+        "segmentCount": 1,
+        "blankPageCount": 0,
+        "unknownPageCount": 0,
+        "fieldCount": 19,
+        "needsReviewFieldCount": 3,
+        "needsReviewSegmentCount": 1,
+        "overallConfidence": 0.66,
+        "completedAt": "2026-12-08T10:40:48Z"
+      }
+    ]
+  },
+  "specifiedConsignment": {
+    "importer": {
+      "identifier": "GB246813579000",
+      "urlId": "https://traces-codelists.ec.europa.eu/eori_number",
+      "name": "Solent Seafood Wholesale Ltd"
+    },
+    "landingType": "OTHER",
+    "exportCountry": {
+      "code": {
+        "value": "ES"
+      }
+    },
+    "exportRegion": "EUROPE",
+    "unloadingBaseportLocation": {
+      "identifier": "GBGSY",
+      "urlId": "https://service.unece.org/locode/",
+      "name": "GRIMSBY"
+    },
+    "mainCarriageLogisticsTransportMovement": [
+      {
+        "modeCode": 3,
+        "arrivalEvent": [
+          {
+            "scheduledOccurrenceDateTime": "2026-12-08T14:00:00Z",
+            "occurrenceLogisticsLocation": {
+              "identifier": "GBGSY",
+              "urlId": "https://service.unece.org/locode/",
+              "name": "GRIMSBY"
+            }
+          }
+        ]
+      }
+    ],
+    "includedConsignmentItem": [
+      {
+        "includedTradeLineItem": [
+          {
+            "sequenceNumeric": 1,
+            "scientificName": "Merluccius merluccius",
+            "typeCode": "HKE",
+            "urlId": "https://refdata.tbc.defra.gov.uk/gbn-fis-species",
+            "commonName": "European hake",
+            "netWeight": {
+              "value": "14500",
+              "unitCode": "KGM"
+            },
+            "applicableClassification": [
+              {
+                "systemId": "CN",
+                "classCode": {
+                  "value": "03025411",
+                  "urlId": "https://traces-codelists.ec.europa.eu/cn"
+                }
+              }
+            ]
+          },
+          {
+            "sequenceNumeric": 2,
+            "scientificName": "Gadus morhua",
+            "typeCode": "COD",
+            "urlId": "https://refdata.tbc.defra.gov.uk/gbn-fis-species",
+            "commonName": "Atlantic cod",
+            "netWeight": {
+              "value": "1800",
+              "unitCode": "KGM"
+            },
+            "applicableClassification": [
+              {
+                "systemId": "CN",
+                "classCode": {
+                  "value": "03025110",
+                  "urlId": "https://traces-codelists.ec.europa.eu/cn"
+                }
+              }
+            ]
+          },
+          {
+            "sequenceNumeric": 3,
+            "scientificName": "Scomber scombrus",
+            "typeCode": "MAC",
+            "urlId": "https://refdata.tbc.defra.gov.uk/gbn-fis-species",
+            "commonName": "Atlantic mackerel",
+            "netWeight": {
+              "value": "1200",
+              "unitCode": "KGM"
+            },
+            "applicableClassification": [
+              {
+                "systemId": "CN",
+                "classCode": {
+                  "value": "03024400",
+                  "urlId": "https://traces-codelists.ec.europa.eu/cn"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

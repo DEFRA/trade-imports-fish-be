@@ -1,0 +1,22 @@
+{
+  "$id": "https://refdata.tbc.defra.gov.uk/gbn-fis-document-review-statuses",
+  "title": "GBN-FIS document review statuses",
+  "description": "Values for reviewStatus in the GBN-FIS profile. This file is the working source of truth in the absence of a live Defra reference-data service; when that service goes live at https://refdata.tbc.defra.gov.uk/, this file is retired and the URL stays the same.",
+  "values": [
+    {
+      "code": "NOT_STARTED",
+      "label": "Not started",
+      "description": "The importer has not started checking the details read from the document."
+    },
+    {
+      "code": "NEEDS_REVIEW",
+      "label": "Needs review",
+      "description": "Some details read from the document must be checked."
+    },
+    {
+      "code": "COMPLETE",
+      "label": "Complete",
+      "description": "The importer has checked the details."
+    }
+  ]
+}

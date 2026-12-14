@@ -14,14 +14,12 @@ public record Notification(
     Ched ched,
     List<Commodity> commodities,
     Map<String, Object> importer,
-    Map<String, Object> agent,
-    String responsibleParty,
     Map<String, Object> exporter,
     List<Map<String, Object>> documents,
     Map<String, Object> declaration
 ) {
     public Notification(Transport transport) {
-        this(transport, null, null, null, null, null, null, null, null, null, null, null, null);
+        this(transport, null, null, null, null, null, null, null, null, null, null);
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)

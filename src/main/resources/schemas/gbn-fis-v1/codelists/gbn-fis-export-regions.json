@@ -1,0 +1,17 @@
+{
+  "$id": "https://refdata.tbc.defra.gov.uk/gbn-fis-export-regions",
+  "title": "GBN-FIS export regions",
+  "description": "Values for exportRegion in the GBN-FIS profile. This file is the working source of truth in the absence of a live Defra reference-data service; when that service goes live at https://refdata.tbc.defra.gov.uk/, this file is retired and the URL stays the same.",
+  "values": [
+    {
+      "code": "EUROPE",
+      "label": "Europe",
+      "description": "The export country is in Europe. No CHED is given. The list of countries counted as Europe is TBC (MDM)."
+    },
+    {
+      "code": "REST_OF_WORLD",
+      "label": "Rest of world",
+      "description": "The export country is outside Europe. A CHED is required at submission."
+    }
+  ]
+}

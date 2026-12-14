@@ -14,7 +14,7 @@ The document also stores a private `creationRequest` containing the organisation
 
 ## Creation and duplicate handling
 
-The service looks up the key before inserting. On a new draft it allocates a `GBN-FIS-YY-XXXXX` reference: `YY` is the two-digit UTC year and `XXXXX` is five random uppercase letters or digits.
+The service looks up the key before inserting. On a new draft it allocates a `GBN-FIS-YY-XXXXXX` reference: `YY` is the two-digit UTC year and `XXXXXX` is six random Crockford base32 characters (digits and upper-case letters without I, L, O and U).
 
 On a duplicate key during insert, the service looks up the notification ID again so concurrent requests using the same key are resolved against the winning insert. If there is no matching ID and the generated reference is already taken, it tries another reference, with at most five insert attempts in total. Other duplicate-key failures propagate; exhausting reference attempts raises an internal error.
 
@@ -37,4 +37,4 @@ The [notification integration tests](https://github.com/DEFRA/trade-imports-fish
 
 ## JSON schema resources
 
-The [aggregate schema](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/resources/schemas/fis-notification-aggregate.schema.json) and [submission schema](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/resources/schemas/fis-notification-submitted.schema.json) describe a broader notification model. They are not used to validate the current draft request or MongoDB document. The implemented API accepts the smaller draft payload described in [Request validation](api.md#request-validation).
+`src/main/resources/schemas/gbn-fis-v1/` holds the GBN-FIS profile, version 1: the profile and submitted schemas, the canonical core and the codelists. `GbnFisMapper` maps the stored notification to the profile and `GbnFisPayloadValidator` checks the result before every save. See [GBN-FIS profile](gbn-fis-profile.md). The API still accepts the smaller draft payload described in [Request validation](api.md#request-validation).

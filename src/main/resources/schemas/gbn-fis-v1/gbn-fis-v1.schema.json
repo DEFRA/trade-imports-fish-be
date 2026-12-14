@@ -1,0 +1,534 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "gbn-fis-v1.schema.json",
+  "title": "GBN-FIS notification (profile, version 1)",
+  "description": "A Fish Import (FIS) notification of fish or fish products to be imported into Great Britain, as a UK-only journey profile on the Defra UNVTD canonical core (defra-unvtd-canonical-core-v1.schema.json). Codes are open strings drawn from the codelists named in each description or urlId. Defra-specific terms are plain properties added to core objects and profile definitions are prefixed 'gbnFis'. Applies in any state, draft to submitted: only the reference and status are required. Stricter submission rules: gbn-fis-v1.submitted.schema.json. Service-level data (record id, organisation, user, timestamps, concurrency token) is not in the payload; see gbn-fis-record-v1.schema.json.",
+  "allOf": [
+    {
+      "$ref": "defra-unvtd-canonical-core-v1.schema.json#/$defs/CertificatePayload"
+    },
+    {
+      "type": "object",
+      "required": [
+        "$model",
+        "$type",
+        "exchangedDocument",
+        "specifiedConsignment"
+      ],
+      "properties": {
+        "$model": {
+          "const": "defra/certificate-internal/1"
+        },
+        "$type": {
+          "const": "gbn-fis"
+        },
+        "exchangedDocument": {
+          "type": "object",
+          "required": [
+            "identifier",
+            "notificationStatusCode"
+          ],
+          "properties": {
+            "identifier": {
+              "type": "string",
+              "pattern": "^GBN-FIS-[0-9]{2}-[0-9A-HJKMNP-TV-Z]{6}$",
+              "description": "Unique reference of the notification, GBN-FIS-YY-XXXXXX: GBN (Great Britain Notification), FIS (Fish Import), YY (two-digit year of allocation) and six Crockford base32 characters (digits and uppercase letters, excluding I, L, O and U). Allocated when the draft is first saved; never changes.",
+              "examples": [
+                "GBN-FIS-26-M4X9BR"
+              ]
+            },
+            "notificationStatusCode": {
+              "type": "string",
+              "description": "State of the notification. DRAFT: being completed and not visible to the port health authority. SUBMITTED: formally submitted for review. DELETED: removed by the user. Drawn from the codelist https://refdata.tbc.defra.gov.uk/gbn-fis-notification-status."
+            },
+            "declarationOptionVersion": {
+              "type": "string",
+              "description": "Version of the declaration wording shown to the user when the declaration clauses in firstSignatoryAuthentication.includedClause were accepted. Starts at \"1\"."
+            },
+            "referenceDocument": {
+              "type": "array",
+              "description": "Documents that support the notification, and the CHED. One entry per logical document: one uploaded file can hold several documents, each with its own page range. The file itself is not held here.",
+              "items": {
+                "$ref": "#/$defs/gbnFisReferencedDocument"
+              }
+            },
+            "extractionJob": {
+              "type": "array",
+              "description": "One entry per uploaded file that Document Intelligence has read: the job outcome and counts, so a caller does not need to ask the extraction service.",
+              "items": {
+                "$ref": "#/$defs/gbnFisExtractionJob"
+              }
+            },
+            "fieldProvenance": {
+              "type": "array",
+              "description": "Where values came from, so a value an importer corrected can be traced to the original extraction.",
+              "items": {
+                "$ref": "#/$defs/gbnFisFieldProvenance"
+              }
+            },
+            "firstSignatoryAuthentication": {
+              "type": "object",
+              "description": "The importer's acceptance of the declaration. Each clause is drawn from the declaration statements codelist.",
+              "properties": {
+                "includedClause": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "urlId": {
+                        "type": "string",
+                        "format": "uri",
+                        "const": "https://refdata.tbc.defra.gov.uk/gbn-fis-declaration-statements",
+                        "description": "URL of the declaration statements codelist."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "specifiedConsignment": {
+          "type": "object",
+          "properties": {
+            "importer": {
+              "$ref": "defra-unvtd-canonical-core-v1.schema.json#/$defs/TradeParty",
+              "description": "The Great Britain-based party responsible for the consignment on the import side and party of record."
+            },
+            "landingType": {
+              "type": "string",
+              "description": "How the consignment is landed. CONTAINERISED: in containers. DIRECT_LANDING: landed directly from the vessel. OTHER: any other way. Drawn from the codelist https://refdata.tbc.defra.gov.uk/gbn-fis-landing-types."
+            },
+            "landingDate": {
+              "type": "string",
+              "format": "date",
+              "description": "Date the fish were landed from the fishing vessel (catch landing), declared by the importer. Not the UK arrival date, which is in mainCarriageLogisticsTransportMovement[].arrivalEvent."
+            },
+            "landingLocation": {
+              "$ref": "defra-unvtd-canonical-core-v1.schema.json#/$defs/LogisticsLocation",
+              "description": "Port or place where the fish were landed from the fishing vessel (catch landing), declared by the importer: identifier with urlId (for example a UN/LOCODE), name and country. Not the UK port of arrival."
+            },
+            "exportRegion": {
+              "type": "string",
+              "description": "Derived by the service from exportCountry: EUROPE for countries in Europe, REST_OF_WORLD for the rest. A CHED is needed when the country is outside Europe. Stored because it drives the CHED rule at submission. Drawn from the codelist https://refdata.tbc.defra.gov.uk/gbn-fis-export-regions."
+            },
+            "borderControlPostLocation": {
+              "allOf": [
+                {
+                  "$ref": "defra-unvtd-canonical-core-v1.schema.json#/$defs/LogisticsLocation"
+                }
+              ],
+              "description": "Border Control Post for the arrival port, derived from the port of entry using a reference data (MDM) mapping.",
+              "properties": {
+                "urlId": {
+                  "type": "string",
+                  "format": "uri",
+                  "const": "https://refdata.tbc.defra.gov.uk/bcp_reference"
+                }
+              }
+            },
+            "mainCarriageLogisticsTransportMovement": {
+              "type": "array",
+              "maxItems": 1,
+              "description": "The single main carriage movement of the consignment. FIS records one movement.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "vesselName": {
+                    "type": "string",
+                    "description": "Name of the vessel (sea transport). The IMO number is the movement identifier."
+                  }
+                }
+              }
+            },
+            "includedConsignmentItem": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "includedTradeLineItem": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/gbnFisTradeLineItem"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "gbnFisTradeLineItem": {
+      "type": "object",
+      "description": "A trade line: one species of a commodity. Core TradeLineItem plus FIS terms.",
+      "properties": {
+        "typeCode": {
+          "type": "string",
+          "description": "Species code, drawn from the species codelist named by urlId. Uses the trade line typeCode and urlId slots; the meaning here is species."
+        },
+        "urlId": {
+          "type": "string",
+          "format": "uri",
+          "const": "https://refdata.tbc.defra.gov.uk/gbn-fis-species",
+          "description": "URL of the species codelist that typeCode is drawn from (FAO 3-alpha codes)."
+        },
+        "commonName": {
+          "type": "string",
+          "description": "The everyday English name of the species, paired with scientificName."
+        },
+        "netFisheryProductWeight": {
+          "$ref": "defra-unvtd-canonical-core-v1.schema.json#/$defs/UneceWeightMeasureType",
+          "description": "Net fishery product weight of the line."
+        }
+      }
+    },
+    "gbnFisReferencedDocument": {
+      "type": "object",
+      "description": "Core ReferencedDocument plus FIS terms for documents uploaded to the notification.",
+      "properties": {
+        "typeCode": {
+          "type": "string",
+          "description": "Kind of document, drawn from the codelist named by urlId. CHED is the Common Health Entry Document reference."
+        },
+        "documentId": {
+          "type": "string",
+          "description": "Identifier of the logical document, allocated by the notification service. Unique within the notification. Absent for the CHED."
+        },
+        "documentTypeSource": {
+          "type": "string",
+          "description": "How typeCode was set. DECLARED: chosen by the user. CLASSIFIED: set by automatic classification. CORRECTED: classified, then changed by the user. Drawn from the codelist https://refdata.tbc.defra.gov.uk/gbn-fis-document-type-sources."
+        },
+        "fileId": {
+          "type": "string",
+          "description": "Identifier of the uploaded file (CDP uploader fileId). Several documents can share one fileId."
+        },
+        "pageFrom": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "First page of this document within the file (inclusive). Absent when the document is the whole file."
+        },
+        "pageTo": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Last page of this document within the file (inclusive)."
+        },
+        "reviewStatus": {
+          "type": "string",
+          "description": "Progress of the importer's check of the details read from the document. Drawn from the codelist https://refdata.tbc.defra.gov.uk/gbn-fis-document-review-statuses."
+        },
+        "extraction": {
+          "$ref": "#/$defs/gbnFisExtraction"
+        },
+        "urlId": {
+          "type": "string",
+          "format": "uri",
+          "const": "https://refdata.tbc.defra.gov.uk/gbn-fis-document-types",
+          "description": "URL of the document type codelist."
+        }
+      }
+    },
+    "gbnFisExtraction": {
+      "type": "object",
+      "description": "The automatic reading of a document (one segment of an extraction job) by Document Intelligence: classification, status and every field read, whether or not the user accepted it. Values the user accepts are written to the notification and recorded with fieldProvenance.",
+      "additionalProperties": false,
+      "required": [
+        "status"
+      ],
+      "properties": {
+        "segmentIndex": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Order of this document within the file, from 0."
+        },
+        "segmentStatus": {
+          "type": "string",
+          "description": "What happened to this document: EXTRACTED, SKIPPED_NO_CATALOGUE (no field list for the type), SKIPPED_TYPE_DISABLED (extraction switched off for the type) or FAILED. Drawn from the codelist https://refdata.tbc.defra.gov.uk/gbn-fis-extraction-segment-statuses."
+        },
+        "classificationMethod": {
+          "type": "string",
+          "description": "How the document type was decided. Drawn from the codelist https://refdata.tbc.defra.gov.uk/gbn-fis-classification-methods."
+        },
+        "classificationReviewReasons": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Reasons the type or page range needs checking, as codes."
+        },
+        "failedStage": {
+          "type": "string",
+          "description": "Stage that failed when status is FAILED. Drawn from the codelist https://refdata.tbc.defra.gov.uk/gbn-fis-extraction-failed-stages."
+        },
+        "retryable": {
+          "type": "boolean",
+          "description": "Whether the failure can be retried."
+        },
+        "extractedFields": {
+          "type": "array",
+          "description": "Every field read from this document.",
+          "items": {
+            "$ref": "#/$defs/gbnFisExtractedField"
+          }
+        },
+        "status": {
+          "type": "string",
+          "description": "PENDING: sent for reading. COMPLETED: suggestions available. SKIPPED: not read. FAILED: reading failed; the user enters details by hand. Drawn from the codelist https://refdata.tbc.defra.gov.uk/gbn-fis-extraction-statuses."
+        },
+        "jobId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Extraction job that read the file."
+        },
+        "segmentId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "This document's segment within the job; with fileId, makes creation from a redelivered event idempotent."
+        },
+        "fileRevision": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Revision of the file that was read. A result for an older revision is ignored."
+        },
+        "classificationConfidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Confidence that the type and page range are right."
+        },
+        "overallConfidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Lowest confidence of the values read from this document."
+        },
+        "needsReviewFieldCount": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Number of values read from this document that must be checked."
+        },
+        "failureReason": {
+          "type": "string",
+          "description": "Failure code when status is FAILED. Never document content."
+        },
+        "completedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When the result was received, in UTC."
+        }
+      }
+    },
+    "gbnFisExtractedField": {
+      "type": "object",
+      "description": "One value read from a document.",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "disposition"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Field name in the extraction field catalogue, for example vesselName."
+        },
+        "occurrence": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Position when the field repeats on the document, from 0."
+        },
+        "value": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The value as read, null when missing."
+        },
+        "normalisedValue": {
+          "type": [
+            "string",
+            "number",
+            "boolean",
+            "null"
+          ],
+          "description": "The value cleaned for use, for example an ISO date or a number."
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Confidence of the reading, 0 to 1."
+        },
+        "sourcePage": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Page of the file the value was read from."
+        },
+        "needsReview": {
+          "type": "boolean",
+          "description": "Whether the importer must check the value."
+        },
+        "reviewReason": {
+          "type": "string",
+          "description": "Why the value needs checking. Drawn from the codelist https://refdata.tbc.defra.gov.uk/gbn-fis-extracted-field-review-reasons."
+        },
+        "targetPath": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Path in this payload the value is offered for, array positions as [n]. Null when the value has no home in the notification (it stays here as document data)."
+        },
+        "disposition": {
+          "type": "string",
+          "description": "What the user did. SUGGESTED: offered, no decision yet. ACCEPTED: written to the notification as read. CHANGED: written after the user edited it. IGNORED: the user discarded it. Drawn from the codelist https://refdata.tbc.defra.gov.uk/gbn-fis-extracted-field-dispositions."
+        }
+      }
+    },
+    "gbnFisExtractionJob": {
+      "type": "object",
+      "description": "Outcome of one extraction job for one uploaded file.",
+      "additionalProperties": false,
+      "required": [
+        "jobId",
+        "fileId",
+        "outcome"
+      ],
+      "properties": {
+        "jobId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Extraction job identifier."
+        },
+        "fileId": {
+          "type": "string",
+          "description": "Uploaded file that was read (CDP uploader fileId)."
+        },
+        "fileRevision": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Revision of the file that was read."
+        },
+        "outcome": {
+          "type": "string",
+          "description": "Overall result of the job. Drawn from the codelist https://refdata.tbc.defra.gov.uk/gbn-fis-extraction-outcomes."
+        },
+        "isBundle": {
+          "type": "boolean",
+          "description": "Whether the file holds more than one document."
+        },
+        "pageCount": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Pages in the file."
+        },
+        "segmentCount": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Documents found in the file."
+        },
+        "blankPageCount": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Pages found blank."
+        },
+        "unknownPageCount": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Pages that could not be classified."
+        },
+        "fieldCount": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Values read across all documents."
+        },
+        "needsReviewFieldCount": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Values that must be checked."
+        },
+        "needsReviewSegmentCount": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Documents that must be checked."
+        },
+        "overallConfidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Lowest confidence across the job."
+        },
+        "completedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When the job finished, UTC."
+        }
+      }
+    },
+    "gbnFisFieldProvenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "source"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Path of the value in this payload, array positions as [n], for example specifiedConsignment.mainCarriageLogisticsTransportMovement[0].identifier."
+        },
+        "source": {
+          "type": "string",
+          "description": "How the value was set. Drawn from the codelist https://refdata.tbc.defra.gov.uk/gbn-fis-field-provenance-sources."
+        },
+        "documentId": {
+          "type": "string",
+          "description": "documentId of the referenceDocument entry the value was read from. For EXTRACTED and CORRECTED."
+        },
+        "extractionJobId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Extraction job that read the value."
+        },
+        "segmentId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Document segment the value was read from."
+        },
+        "extractedFieldName": {
+          "type": "string",
+          "description": "Name of the extracted field in the extraction field catalogue."
+        },
+        "sourcePage": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Page of the file the value was read from."
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Confidence of the extraction, 0 to 1."
+        },
+        "originalValue": {
+          "type": [
+            "string",
+            "number",
+            "null"
+          ],
+          "description": "The value as extracted, before any correction."
+        },
+        "changedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When the value was last set or corrected, UTC."
+        },
+        "changedByUserId": {
+          "type": "string",
+          "description": "Identifier of the user who set or corrected the value."
+        }
+      }
+    }
+  }
+}

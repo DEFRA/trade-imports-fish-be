@@ -1,10 +1,12 @@
 package uk.gov.defra.trade.imports.fish.be.service;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.mongodb.ReadPreference;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -16,15 +18,21 @@ import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Service;
 
+import uk.gov.defra.trade.imports.fish.be.controller.dto.NotificationFields;
 import uk.gov.defra.trade.imports.fish.be.controller.dto.PatchNotificationRequest;
 import uk.gov.defra.trade.imports.fish.be.controller.dto.SaveNotificationRequest;
 import uk.gov.defra.trade.imports.fish.be.domain.Arrival;
+import uk.gov.defra.trade.imports.fish.be.domain.Ched;
+import uk.gov.defra.trade.imports.fish.be.domain.Commodity;
 import uk.gov.defra.trade.imports.fish.be.domain.ExportRegion;
+import uk.gov.defra.trade.imports.fish.be.domain.Notification;
 import uk.gov.defra.trade.imports.fish.be.domain.NotificationAggregate;
 import uk.gov.defra.trade.imports.fish.be.domain.NotificationStatus;
 import uk.gov.defra.trade.imports.fish.be.domain.repository.NotificationRepository;
 import uk.gov.defra.trade.imports.fish.be.exceptions.ConflictException;
 import uk.gov.defra.trade.imports.fish.be.exceptions.NotFoundException;
+import uk.gov.defra.trade.imports.fish.be.profile.GbnFisMapper;
+import uk.gov.defra.trade.imports.fish.be.profile.GbnFisPayloadValidator;
 
 @Service
 @Slf4j
@@ -38,6 +46,8 @@ public class NotificationService {
     private final MeterRegistry meterRegistry;
     private final Clock clock;
     private final CommodityReferenceData commodityReferenceData;
+    private final GbnFisMapper profileMapper;
+    private final GbnFisPayloadValidator profileValidator;
 
     public record CreationResult(NotificationAggregate notification, boolean created) {}
 
@@ -53,6 +63,7 @@ public class NotificationService {
             NotificationAggregate notification = new NotificationAggregate(id, referenceNumberGenerator.generate(),
                 NotificationStatus.DRAFT, request.organisationId(), createdAt, createdAt,
                 request.notification().transport().mode());
+            profileValidator.requireValidDraft(profileMapper.toPayload(notification));
             try {
                 NotificationAggregate saved = repository.insert(notification);
                 meterRegistry.counter("notification_created").increment();
@@ -77,26 +88,46 @@ public class NotificationService {
             .orElseThrow(() -> new NotFoundException("Notification not found with id: " + id));
     }
 
+    /** The notification in the GBN-FIS profile shape (version 1). */
+    public ObjectNode findPayloadById(UUID id) {
+        return profileMapper.toPayload(findById(id));
+    }
+
     public NotificationAggregate update(UUID id, PatchNotificationRequest request) {
         Query query = Query.query(Criteria.where("_id").is(id.toString())
             .and("organisationId").is(request.organisationId())
             .and("status").is(NotificationStatus.DRAFT))
             .withReadPreference(ReadPreference.primary());
         var fields = request.notification();
+        Arrival arrival = fields.arrival() == null ? null : Arrival.entered(fields.arrival().portOfEntry(),
+            fields.arrival().expectedArrivalDate(), fields.arrival().expectedArrivalTime());
+        ExportRegion exportRegion = fields.countryOfExport() == null ? null
+            : ExportRegion.fromCountryOfExport(fields.countryOfExport());
+        List<Commodity> commodities = fields.commodities() == null ? null
+            : commodityReferenceData.resolveSelections(fields.commodities());
+
+        // The same conditions as the write, so a draft of another organisation or a non-draft is never read.
+        NotificationAggregate current = mongoTemplate.findOne(query, NotificationAggregate.class);
+        if (current == null) {
+            throw missingOrNotUpdatable(id);
+        }
+        NotificationAggregate candidate = new NotificationAggregate();
+        candidate.setReference(current.getReference());
+        candidate.setStatus(current.getStatus());
+        candidate.setNotification(withChanges(current.getNotification(), fields, arrival, exportRegion, commodities));
+        profileValidator.requireValidDraft(profileMapper.toPayload(candidate));
+
         Update update = new Update();
         if (fields.transport() != null) {
             update.set("notification.transport.mode", fields.transport().mode());
         }
-        if (fields.arrival() != null) {
-            Arrival arrival = Arrival.entered(fields.arrival().portOfEntry(),
-                fields.arrival().expectedArrivalDate(), fields.arrival().expectedArrivalTime());
+        if (arrival != null) {
             update.set("notification.arrival.portOfEntry", arrival.portOfEntry())
                 .set("notification.arrival.expectedArrivalDate", arrival.expectedArrivalDate())
                 .set("notification.arrival.expectedArrivalTime", arrival.expectedArrivalTime())
                 .set("notification.arrival.expectedArrivalAt", arrival.expectedArrivalAt());
         }
-        if (fields.countryOfExport() != null) {
-            ExportRegion exportRegion = ExportRegion.fromCountryOfExport(fields.countryOfExport());
+        if (exportRegion != null) {
             update.set("notification.countryOfExport", fields.countryOfExport())
                 .set("notification.exportRegion", exportRegion);
             if (exportRegion == ExportRegion.EU) {
@@ -105,8 +136,7 @@ public class NotificationService {
                 update.set("notification.ched.reference", fields.ched().reference());
             }
         }
-        if (fields.commodities() != null) {
-            var commodities = commodityReferenceData.resolveSelections(fields.commodities());
+        if (commodities != null) {
             update.set("notification.commodities", commodities);
         }
         update.currentDate("updatedAt");
@@ -114,14 +144,48 @@ public class NotificationService {
         NotificationAggregate updated = mongoTemplate.findAndModify(query, update,
             FindAndModifyOptions.options().returnNew(true), NotificationAggregate.class);
         if (updated == null) {
-            if (!repository.existsById(id.toString())) {
-                throw new NotFoundException("Notification not found with id: " + id);
-            }
-            throw new ConflictException("Only a draft belonging to the same organisation can be updated");
+            throw missingOrNotUpdatable(id);
         }
         meterRegistry.counter("notification_updated").increment();
         log.info("Updated draft notification with id: {}", id);
         return updated;
+    }
+
+    private RuntimeException missingOrNotUpdatable(UUID id) {
+        if (!repository.existsById(id.toString())) {
+            return new NotFoundException("Notification not found with id: " + id);
+        }
+        return new ConflictException("Only a draft belonging to the same organisation can be updated");
+    }
+
+    /** The stored notification with the patch applied, as the update below will store it. */
+    private static Notification withChanges(Notification current, NotificationFields fields, Arrival arrival,
+        ExportRegion exportRegion, List<Commodity> commodities) {
+        Notification base = current == null ? new Notification(null) : current;
+        Notification.Transport transport = base.transport();
+        if (fields.transport() != null) {
+            transport = transport == null ? new Notification.Transport(fields.transport().mode())
+                : new Notification.Transport(fields.transport().mode(), transport.vesselName(), transport.imoNumber(),
+                    transport.flightNumber(), transport.vehicleRegistration(), transport.containerNumbers(),
+                    transport.transportDocumentReference());
+        }
+        Arrival changedArrival = base.arrival();
+        if (arrival != null) {
+            String borderControlPost = base.arrival() == null ? null : base.arrival().borderControlPost();
+            changedArrival = new Arrival(arrival.portOfEntry(), borderControlPost, arrival.expectedArrivalDate(),
+                arrival.expectedArrivalTime(), arrival.expectedArrivalAt());
+        }
+        String countryOfExport = base.countryOfExport();
+        ExportRegion region = base.exportRegion();
+        Ched ched = base.ched();
+        if (exportRegion != null) {
+            countryOfExport = fields.countryOfExport();
+            region = exportRegion;
+            ched = exportRegion == ExportRegion.EU ? null : new Ched(fields.ched().reference());
+        }
+        return new Notification(transport, changedArrival, base.landingType(), countryOfExport, region, ched,
+            commodities == null ? base.commodities() : commodities, base.importer(), base.exporter(), base.documents(),
+            base.declaration());
     }
 
     private CreationResult replay(NotificationAggregate notification, SaveNotificationRequest request) {

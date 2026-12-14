@@ -1,5 +1,6 @@
 package uk.gov.defra.trade.imports.fish.be.controller;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.micrometer.core.annotation.Timed;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -54,6 +55,16 @@ public class NotificationController {
     @Timed("controller.getNotification.time")
     public NotificationResponse findById(@PathVariable UUID id) {
         return NotificationResponse.from(service.findById(id));
+    }
+
+    @GetMapping(value = "/{id}/payload", produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "Get a notification as a GBN-FIS profile payload",
+        description = "The notification in the GBN-FIS profile shape, version 1 (UN/CEFACT-based UNVTD profile). "
+            + "Built from the stored notification on each call; the payload is valid against gbn-fis-v1.schema.json.")
+    @ApiResponse(responseCode = "404", description = "Notification not found")
+    @Timed("controller.getNotificationPayload.time")
+    public ObjectNode findPayloadById(@PathVariable UUID id) {
+        return service.findPayloadById(id);
     }
 
     @PatchMapping(value = "/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)

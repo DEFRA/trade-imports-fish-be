@@ -1,0 +1,277 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "gbn-fis-v1.submitted.schema.json",
+  "title": "GBN-FIS notification, submitted (profile, version 1)",
+  "description": "Rules a GBN-FIS notification must meet to be submitted. Applies everything in gbn-fis-v1.schema.json and also requires: the importer's name, EORI (identifier with urlId) and postal address (line one, city, postcode, country); the exporter's name and country; the export country code and export region; the catch landing date and location; the port of entry; the main carriage with mode and arrival, and the vessel name when the mode is sea (modeCode 1); and at least one trade line with scientific name, species code (typeCode with urlId), net weight with value and unit, and a commodity classification code. A CHED referenced document is required for exports from outside Europe and must not be given for exports from Europe.",
+  "allOf": [
+    {
+      "$ref": "gbn-fis-v1.schema.json"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "exchangedDocument": {
+          "type": "object",
+          "required": [
+            "issueDateTime"
+          ],
+          "properties": {
+            "notificationStatusCode": {
+              "const": "SUBMITTED",
+              "description": "A submitted notification has the status SUBMITTED."
+            }
+          }
+        },
+        "specifiedConsignment": {
+          "type": "object",
+          "required": [
+            "consignorParty",
+            "importer",
+            "exportCountry",
+            "exportRegion",
+            "landingDate",
+            "landingLocation",
+            "unloadingBaseportLocation",
+            "mainCarriageLogisticsTransportMovement",
+            "includedConsignmentItem"
+          ],
+          "properties": {
+            "unloadingBaseportLocation": {
+              "required": [
+                "identifier",
+                "name"
+              ]
+            },
+            "landingLocation": {
+              "required": [
+                "identifier",
+                "name"
+              ]
+            },
+            "mainCarriageLogisticsTransportMovement": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": [
+                  "modeCode",
+                  "arrivalEvent"
+                ],
+                "properties": {
+                  "arrivalEvent": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "scheduledOccurrenceDateTime",
+                        "occurrenceLogisticsLocation"
+                      ]
+                    }
+                  }
+                },
+                "if": {
+                  "properties": {
+                    "modeCode": {
+                      "const": 1
+                    }
+                  },
+                  "required": [
+                    "modeCode"
+                  ]
+                },
+                "then": {
+                  "required": [
+                    "vesselName"
+                  ]
+                }
+              }
+            },
+            "includedConsignmentItem": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": [
+                  "includedTradeLineItem"
+                ],
+                "properties": {
+                  "includedTradeLineItem": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "scientificName",
+                        "typeCode",
+                        "urlId",
+                        "netWeight",
+                        "applicableClassification"
+                      ],
+                      "properties": {
+                        "applicableClassification": {
+                          "minItems": 1,
+                          "items": {
+                            "required": [
+                              "classCode"
+                            ],
+                            "properties": {
+                              "classCode": {
+                                "required": [
+                                  "value"
+                                ]
+                              }
+                            }
+                          }
+                        },
+                        "netWeight": {
+                          "required": [
+                            "value",
+                            "unitCode"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "importer": {
+              "required": [
+                "name",
+                "identifier",
+                "urlId",
+                "postalAddress"
+              ],
+              "properties": {
+                "postalAddress": {
+                  "required": [
+                    "lineOne",
+                    "cityName",
+                    "postcodeCode",
+                    "countryId"
+                  ]
+                }
+              }
+            },
+            "consignorParty": {
+              "required": [
+                "name",
+                "postalAddress"
+              ],
+              "properties": {
+                "postalAddress": {
+                  "required": [
+                    "countryId"
+                  ]
+                }
+              }
+            },
+            "exportCountry": {
+              "required": [
+                "code"
+              ],
+              "properties": {
+                "code": {
+                  "required": [
+                    "value"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "description": "A consignment from outside Europe needs a CHED reference document.",
+          "if": {
+            "properties": {
+              "specifiedConsignment": {
+                "properties": {
+                  "exportRegion": {
+                    "const": "REST_OF_WORLD"
+                  }
+                },
+                "required": [
+                  "exportRegion"
+                ]
+              }
+            },
+            "required": [
+              "specifiedConsignment"
+            ]
+          },
+          "then": {
+            "properties": {
+              "exchangedDocument": {
+                "required": [
+                  "referenceDocument"
+                ],
+                "properties": {
+                  "referenceDocument": {
+                    "contains": {
+                      "type": "object",
+                      "required": [
+                        "typeCode",
+                        "identifier"
+                      ],
+                      "properties": {
+                        "typeCode": {
+                          "const": "CHED"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "description": "A consignment from Europe does not have a CHED reference document.",
+          "if": {
+            "properties": {
+              "specifiedConsignment": {
+                "properties": {
+                  "exportRegion": {
+                    "const": "EUROPE"
+                  }
+                },
+                "required": [
+                  "exportRegion"
+                ]
+              }
+            },
+            "required": [
+              "specifiedConsignment"
+            ]
+          },
+          "then": {
+            "properties": {
+              "exchangedDocument": {
+                "properties": {
+                  "referenceDocument": {
+                    "not": {
+                      "contains": {
+                        "type": "object",
+                        "properties": {
+                          "typeCode": {
+                            "const": "CHED"
+                          }
+                        },
+                        "required": [
+                          "typeCode"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

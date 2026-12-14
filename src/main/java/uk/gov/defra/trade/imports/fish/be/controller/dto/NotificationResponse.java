@@ -18,7 +18,6 @@ public record NotificationResponse(
     Instant createdAt,
     Instant updatedAt,
     Notification notification,
-    String importerOrganisationId,
     Map<String, Object> createdBy,
     Integer concurrencyToken,
     Instant submittedAt,
@@ -28,7 +27,7 @@ public record NotificationResponse(
     public static NotificationResponse from(NotificationAggregate notificationAggregate) {
         return new NotificationResponse(notificationAggregate.getId(), notificationAggregate.getReference(), notificationAggregate.getOrganisationId(),
             notificationAggregate.getStatus(), notificationAggregate.getCreatedAt(), notificationAggregate.getUpdatedAt(), notificationAggregate.getNotification(),
-            notificationAggregate.getImporterOrganisationId(), notificationAggregate.getCreatedBy(), notificationAggregate.getConcurrencyToken(),
+            notificationAggregate.getCreatedBy(), notificationAggregate.getConcurrencyToken(),
             notificationAggregate.getSubmittedAt(), notificationAggregate.getReceivedAt(), notificationAggregate.getFieldProvenance());
     }
 }

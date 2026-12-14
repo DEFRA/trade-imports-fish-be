@@ -9,7 +9,9 @@ import org.springframework.stereotype.Component;
 
 @Component
 public class ReferenceNumberGenerator {
-    private static final String ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    /** Crockford base32: digits and upper-case letters without I, L, O and U. */
+    private static final String ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+    private static final int SUFFIX_LENGTH = 6;
     private final Clock clock;
     private final SecureRandom random;
 
@@ -24,8 +26,8 @@ public class ReferenceNumberGenerator {
     }
 
     public String generate() {
-        StringBuilder suffix = new StringBuilder(5);
-        for (int i = 0; i < 5; i++) {
+        StringBuilder suffix = new StringBuilder(SUFFIX_LENGTH);
+        for (int i = 0; i < SUFFIX_LENGTH; i++) {
             suffix.append(ALPHABET.charAt(random.nextInt(ALPHABET.length())));
         }
         return String.format(Locale.ROOT, "GBN-FIS-%02d-%s", Year.now(clock).getValue() % 100, suffix);

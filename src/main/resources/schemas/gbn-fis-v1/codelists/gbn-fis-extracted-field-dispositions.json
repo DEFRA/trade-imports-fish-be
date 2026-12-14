@@ -1,0 +1,27 @@
+{
+  "$id": "https://refdata.tbc.defra.gov.uk/gbn-fis-extracted-field-dispositions",
+  "title": "GBN-FIS extracted field dispositions",
+  "description": "Values for disposition in the GBN-FIS profile. This file is the working source of truth in the absence of a live Defra reference-data service; when that service goes live at https://refdata.tbc.defra.gov.uk/, this file is retired and the URL stays the same.",
+  "values": [
+    {
+      "code": "SUGGESTED",
+      "label": "Suggested",
+      "description": "Offered to the user; no decision yet."
+    },
+    {
+      "code": "ACCEPTED",
+      "label": "Accepted",
+      "description": "Written to the notification as read."
+    },
+    {
+      "code": "CHANGED",
+      "label": "Changed",
+      "description": "Written to the notification after the user edited it."
+    },
+    {
+      "code": "IGNORED",
+      "label": "Ignored",
+      "description": "Discarded by the user."
+    }
+  ]
+}

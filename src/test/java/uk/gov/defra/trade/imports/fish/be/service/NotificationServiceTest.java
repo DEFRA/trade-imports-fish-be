@@ -45,10 +45,14 @@ import uk.gov.defra.trade.imports.fish.be.domain.TransportMode;
 import uk.gov.defra.trade.imports.fish.be.domain.repository.NotificationRepository;
 import uk.gov.defra.trade.imports.fish.be.exceptions.ConflictException;
 import uk.gov.defra.trade.imports.fish.be.exceptions.NotFoundException;
+import uk.gov.defra.trade.imports.fish.be.profile.GbnFisMapper;
+import uk.gov.defra.trade.imports.fish.be.profile.GbnFisPayloadValidator;
+import uk.gov.defra.trade.imports.fish.be.profile.InvalidProfilePayloadException;
 
 @ExtendWith(MockitoExtension.class)
 class NotificationServiceTest {
     private static final Instant NOW = Instant.parse("2026-11-16T16:00:00.123Z");
+    private static final GbnFisPayloadValidator PROFILE_VALIDATOR = new GbnFisPayloadValidator();
     @Mock private NotificationRepository repository;
     @Mock private ReferenceNumberGenerator generator;
     @Mock private MongoTemplate mongoTemplate;
@@ -65,7 +69,7 @@ class NotificationServiceTest {
     void setUp() {
         meterRegistry = new SimpleMeterRegistry();
         service = new NotificationService(repository, generator, mongoTemplate, meterRegistry,
-            Clock.fixed(NOW, ZoneOffset.UTC), commodityReferenceData);
+            Clock.fixed(NOW, ZoneOffset.UTC), commodityReferenceData, new GbnFisMapper(), PROFILE_VALIDATOR);
     }
 
     @AfterEach
@@ -75,7 +79,7 @@ class NotificationServiceTest {
 
     @Test
     void createsMinimalDraftWithServerOwnedFields() {
-        when(generator.generate()).thenReturn("GBN-FIS-26-AXN04");
+        when(generator.generate()).thenReturn("GBN-FIS-26-AXN04J");
         when(repository.insert(any(NotificationAggregate.class))).thenAnswer(invocation -> invocation.getArgument(0));
         var result = service.create(id, request);
         assertThat(result.created()).isTrue();
@@ -91,7 +95,7 @@ class NotificationServiceTest {
         when(repository.findById(id.toString())).thenReturn(Optional.of(existing));
         var result = service.create(id, request);
         assertThat(result.created()).isFalse();
-        assertThat(result.notification().getReference()).isEqualTo("GBN-FIS-26-AXN04");
+        assertThat(result.notification().getReference()).isEqualTo("GBN-FIS-26-AXN04J");
         assertThat(result.notification().getCreatedAt()).isEqualTo(originalTime);
         assertThat(result.notification().getUpdatedAt()).isEqualTo(originalTime);
         verify(repository, never()).insert(any(NotificationAggregate.class));
@@ -129,39 +133,41 @@ class NotificationServiceTest {
         when(repository.findById(id.toString()))
             .thenReturn(Optional.empty())
             .thenReturn(Optional.of(notificationAggregate()));
-        when(generator.generate()).thenReturn("GBN-FIS-26-OTHER");
+        when(generator.generate()).thenReturn("GBN-FIS-26-W1NNER");
         when(repository.insert(any(NotificationAggregate.class))).thenThrow(new DuplicateKeyException("duplicate id"));
         var result = service.create(id, request);
         assertThat(result.created()).isFalse();
-        assertThat(result.notification().getReference()).isEqualTo("GBN-FIS-26-AXN04");
+        assertThat(result.notification().getReference()).isEqualTo("GBN-FIS-26-AXN04J");
     }
 
     @Test
     void referenceCollisionRetriesWithoutChangingIdentity() {
-        when(generator.generate()).thenReturn("GBN-FIS-26-CLASH", "GBN-FIS-26-AXN04");
+        when(generator.generate()).thenReturn("GBN-FIS-26-CRASH0", "GBN-FIS-26-AXN04J");
         when(repository.insert(any(NotificationAggregate.class)))
             .thenThrow(new DuplicateKeyException("duplicate reference"))
             .thenAnswer(invocation -> invocation.getArgument(0));
-        when(repository.existsByReference("GBN-FIS-26-CLASH")).thenReturn(true);
+        when(repository.existsByReference("GBN-FIS-26-CRASH0")).thenReturn(true);
         var result = service.create(id, request);
         assertThat(result.notification()).isEqualTo(notificationAggregate());
     }
 
     @Test
     void referenceCollisionRetriesAreBoundedAndOtherDuplicateFailuresPropagate() {
-        when(generator.generate()).thenReturn("GBN-FIS-26-CLASH");
+        when(generator.generate()).thenReturn("GBN-FIS-26-CRASH0");
         when(repository.insert(any(NotificationAggregate.class))).thenThrow(new DuplicateKeyException("duplicate"));
-        when(repository.existsByReference("GBN-FIS-26-CLASH")).thenReturn(true);
+        when(repository.existsByReference("GBN-FIS-26-CRASH0")).thenReturn(true);
         assertThatThrownBy(() -> service.create(id, request)).isInstanceOf(IllegalStateException.class);
-        when(repository.existsByReference("GBN-FIS-26-CLASH")).thenReturn(false);
+        when(repository.existsByReference("GBN-FIS-26-CRASH0")).thenReturn(false);
         assertThatThrownBy(() -> service.create(id, request)).isInstanceOf(DuplicateKeyException.class);
     }
 
     @Test
     void updateAtomicallyChangesOnlyTransportAndUpdatedAt() {
+        when(mongoTemplate.findOne(any(Query.class), org.mockito.ArgumentMatchers.eq(NotificationAggregate.class)))
+            .thenReturn(notificationAggregate());
         when(mongoTemplate.findAndModify(any(Query.class), any(Update.class), any(FindAndModifyOptions.class),
             org.mockito.ArgumentMatchers.eq(NotificationAggregate.class))).thenReturn(notificationAggregate());
-        assertThat(service.update(id, patchRequest).getReference()).isEqualTo("GBN-FIS-26-AXN04");
+        assertThat(service.update(id, patchRequest).getReference()).isEqualTo("GBN-FIS-26-AXN04J");
         var query = ArgumentCaptor.forClass(Query.class);
         var update = ArgumentCaptor.forClass(Update.class);
         verify(mongoTemplate).findAndModify(query.capture(), update.capture(), any(FindAndModifyOptions.class),
@@ -181,6 +187,8 @@ class NotificationServiceTest {
         var arrivalRequest = new PatchNotificationRequest("importer",
             new NotificationFields(null,
                 new ArrivalFields("FELIXSTOWE", "2027-06-15", "09:05")));
+        when(mongoTemplate.findOne(any(Query.class), org.mockito.ArgumentMatchers.eq(NotificationAggregate.class)))
+            .thenReturn(notificationAggregate());
         when(mongoTemplate.findAndModify(any(Query.class), any(Update.class), any(FindAndModifyOptions.class),
             org.mockito.ArgumentMatchers.eq(NotificationAggregate.class))).thenReturn(notificationAggregate());
 
@@ -203,6 +211,8 @@ class NotificationServiceTest {
         var exportRequest = new PatchNotificationRequest("importer",
             new NotificationFields(null, null, "NO",
                 new ChedFields("CHEDP.GB.2027.1234567")));
+        when(mongoTemplate.findOne(any(Query.class), org.mockito.ArgumentMatchers.eq(NotificationAggregate.class)))
+            .thenReturn(notificationAggregate());
         when(mongoTemplate.findAndModify(any(Query.class), any(Update.class), any(FindAndModifyOptions.class),
             org.mockito.ArgumentMatchers.eq(NotificationAggregate.class))).thenReturn(notificationAggregate());
 
@@ -223,6 +233,8 @@ class NotificationServiceTest {
     void updateSetsOnlyEuExportDetailsAndRemovesStoredChed() {
         var exportRequest = new PatchNotificationRequest("importer",
             new NotificationFields(null, null, "FR", null));
+        when(mongoTemplate.findOne(any(Query.class), org.mockito.ArgumentMatchers.eq(NotificationAggregate.class)))
+            .thenReturn(notificationAggregate());
         when(mongoTemplate.findAndModify(any(Query.class), any(Update.class), any(FindAndModifyOptions.class),
             org.mockito.ArgumentMatchers.eq(NotificationAggregate.class))).thenReturn(notificationAggregate());
 
@@ -258,8 +270,8 @@ class NotificationServiceTest {
     void creationTruncatesTimestampToMongoDbMillisecondPrecision() {
         Instant preciseTime = Instant.parse("2026-11-16T16:00:00.123456789Z");
         service = new NotificationService(repository, generator, mongoTemplate, meterRegistry,
-            Clock.fixed(preciseTime, ZoneOffset.UTC), commodityReferenceData);
-        when(generator.generate()).thenReturn("GBN-FIS-26-AXN04");
+            Clock.fixed(preciseTime, ZoneOffset.UTC), commodityReferenceData, new GbnFisMapper(), PROFILE_VALIDATOR);
+        when(generator.generate()).thenReturn("GBN-FIS-26-AXN04J");
         when(repository.insert(any(NotificationAggregate.class))).thenAnswer(invocation -> invocation.getArgument(0));
         var result = service.create(id, request);
         assertThat(result.notification().getCreatedAt()).isEqualTo(NOW);
@@ -284,9 +296,11 @@ class NotificationServiceTest {
         var patchRequestWithCommodities = new PatchNotificationRequest("importer",
             new NotificationFields(
                 null, null, null, null, commodities));
+        when(mongoTemplate.findOne(any(Query.class), org.mockito.ArgumentMatchers.eq(NotificationAggregate.class)))
+            .thenReturn(notificationAggregate());
         when(mongoTemplate.findAndModify(any(Query.class), any(Update.class), any(FindAndModifyOptions.class),
             org.mockito.ArgumentMatchers.eq(NotificationAggregate.class))).thenReturn(notificationAggregate());
-        assertThat(service.update(id, patchRequestWithCommodities).getReference()).isEqualTo("GBN-FIS-26-AXN04");
+        assertThat(service.update(id, patchRequestWithCommodities).getReference()).isEqualTo("GBN-FIS-26-AXN04J");
         var update = ArgumentCaptor.forClass(Update.class);
         verify(mongoTemplate).findAndModify(any(Query.class), update.capture(), any(FindAndModifyOptions.class),
             org.mockito.ArgumentMatchers.eq(NotificationAggregate.class));
@@ -307,6 +321,8 @@ class NotificationServiceTest {
         var patchNotificationRequest = new PatchNotificationRequest("importer", new NotificationFields(
             null, new ArrivalFields("FELIXSTOWE", "2027-07-14", "06:00"),
             "IS", new ChedFields("CHEDP.GB.2027.1234567"), List.of(commodity)));
+        when(mongoTemplate.findOne(any(Query.class), org.mockito.ArgumentMatchers.eq(NotificationAggregate.class)))
+            .thenReturn(notificationAggregate());
         when(mongoTemplate.findAndModify(any(Query.class), any(Update.class), any(FindAndModifyOptions.class),
             org.mockito.ArgumentMatchers.eq(NotificationAggregate.class))).thenReturn(notificationAggregate());
 
@@ -328,8 +344,63 @@ class NotificationServiceTest {
                 .append("notification.commodities", List.of(resolved)));
     }
 
+    @Test
+    void creationRefusesADraftWhoseProfilePayloadIsInvalidWithoutInserting() {
+        when(generator.generate()).thenReturn("GBN-FIS-26-AXN04");
+        assertThatThrownBy(() -> service.create(id, request))
+            .isInstanceOf(InvalidProfilePayloadException.class)
+            .hasMessageContaining("/exchangedDocument/identifier");
+        verify(repository, never()).insert(any(NotificationAggregate.class));
+    }
+
+    @Test
+    void updateRefusesAChangeWhoseProfilePayloadIsInvalidWithoutWriting() {
+        NotificationAggregate legacy = notificationAggregate();
+        legacy.setReference("GBN-FIS-26-AXN04");
+        when(mongoTemplate.findOne(any(Query.class), org.mockito.ArgumentMatchers.eq(NotificationAggregate.class)))
+            .thenReturn(legacy);
+        assertThatThrownBy(() -> service.update(id, patchRequest)).isInstanceOf(InvalidProfilePayloadException.class);
+        verify(mongoTemplate, never()).findAndModify(any(Query.class), any(Update.class), any(FindAndModifyOptions.class),
+            org.mockito.ArgumentMatchers.eq(NotificationAggregate.class));
+    }
+
+    @Test
+    void updateChecksTheWholeChangedNotificationAgainstTheProfile() {
+        NotificationAggregate stored = notificationAggregate();
+        stored.setNotification(new Notification(new Notification.Transport(TransportMode.VESSEL), null, null, null,
+            null, null, null, java.util.Map.of("name", "Importer Ltd", "eori", "GB123456789000"), null, null, null));
+        when(mongoTemplate.findOne(any(Query.class), org.mockito.ArgumentMatchers.eq(NotificationAggregate.class)))
+            .thenReturn(stored);
+        GbnFisPayloadValidator validator = org.mockito.Mockito.spy(new GbnFisPayloadValidator());
+        service = new NotificationService(repository, generator, mongoTemplate, meterRegistry,
+            Clock.fixed(NOW, ZoneOffset.UTC), commodityReferenceData, new GbnFisMapper(), validator);
+        when(mongoTemplate.findAndModify(any(Query.class), any(Update.class), any(FindAndModifyOptions.class),
+            org.mockito.ArgumentMatchers.eq(NotificationAggregate.class))).thenReturn(stored);
+
+        service.update(id, new PatchNotificationRequest("importer", new NotificationFields(null, null, "IS",
+            new ChedFields("CHEDP.GB.2027.1234567"))));
+
+        var payload = ArgumentCaptor.forClass(com.fasterxml.jackson.databind.JsonNode.class);
+        verify(validator).requireValidDraft(payload.capture());
+        assertThat(payload.getValue().at("/specifiedConsignment/importer/name").asText()).isEqualTo("Importer Ltd");
+        assertThat(payload.getValue().at("/specifiedConsignment/exportRegion").asText()).isEqualTo("REST_OF_WORLD");
+        assertThat(payload.getValue().at("/specifiedConsignment/mainCarriageLogisticsTransportMovement/0/modeCode")
+            .asInt()).isEqualTo(1);
+        assertThat(payload.getValue().at("/exchangedDocument/referenceDocument/0/identifier").asText())
+            .isEqualTo("CHEDP.GB.2027.1234567");
+    }
+
+    @Test
+    void findsThePayloadInTheProfileShape() {
+        when(repository.findById(id.toString())).thenReturn(Optional.of(notificationAggregate()));
+        var payload = service.findPayloadById(id);
+        assertThat(payload.path("$type").asText()).isEqualTo("gbn-fis");
+        assertThat(payload.at("/exchangedDocument/identifier").asText()).isEqualTo("GBN-FIS-26-AXN04J");
+        assertThat(PROFILE_VALIDATOR.draftViolations(payload)).isEmpty();
+    }
+
     private NotificationAggregate notificationAggregate() {
-        return new NotificationAggregate(id.toString(), "GBN-FIS-26-AXN04", NotificationStatus.DRAFT,
+        return new NotificationAggregate(id.toString(), "GBN-FIS-26-AXN04J", NotificationStatus.DRAFT,
             "importer", NOW, NOW, TransportMode.AIR_FREIGHT);
     }
 

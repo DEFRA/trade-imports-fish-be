@@ -14,7 +14,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-import static uk.gov.defra.trade.imports.fish.be.NotificationSchemaAssertions.assertAggregate;
 
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.SerializationFeature;
@@ -87,7 +86,7 @@ class NotificationControllerTest {
                 new Notification.Transport(request.notification().transport().mode())));
             return new NotificationService.CreationResult(notification, true);
         });
-        String response = mvc.perform(post("/notifications").header("Idempotency-Key", id)
+        mvc.perform(post("/notifications").header("Idempotency-Key", id)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"organisationId\":\"importer\",\"notification\":{\"transport\":{\"mode\":\"" + mode + "\"}}}"))
             .andExpect(status().isCreated())
@@ -98,15 +97,13 @@ class NotificationControllerTest {
             .andExpect(jsonPath("$.createdAt").value("2026-11-16T16:00:00.123Z"))
             .andExpect(jsonPath("$.updatedAt").value("2026-11-16T16:00:00.123Z"))
             .andExpect(jsonPath("$.createdBy").doesNotExist())
-            .andExpect(jsonPath("$.updatedBy").doesNotExist())
-            .andReturn().getResponse().getContentAsString();
-        assertAggregate(response);
+            .andExpect(jsonPath("$.updatedBy").doesNotExist());
     }
 
     @Test
     void createsCanonicalTransportDraft() throws Exception {
         when(service.create(any(), any())).thenReturn(new NotificationService.CreationResult(notification(), true));
-        String response = mvc.perform(post("/notifications").header("Idempotency-Key", id)
+        mvc.perform(post("/notifications").header("Idempotency-Key", id)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                     {"organisationId":"importer","notification":{"transport":{"mode":"AIR_FREIGHT"}}}
@@ -114,9 +111,7 @@ class NotificationControllerTest {
             .andExpect(status().isCreated())
             .andExpect(header().string("Location", "/notifications/" + id))
             .andExpect(jsonPath("$.notification.transport.mode").value("AIR_FREIGHT"))
-            .andExpect(jsonPath("$.transportMethod").doesNotExist())
-            .andReturn().getResponse().getContentAsString();
-        assertAggregate(response);
+            .andExpect(jsonPath("$.transportMethod").doesNotExist());
     }
 
     @Test
@@ -282,16 +277,32 @@ class NotificationControllerTest {
     }
 
     @Test
+    void returnsTheNotificationAsAGbnFisProfilePayload() throws Exception {
+        var payload = new com.fasterxml.jackson.databind.ObjectMapper().createObjectNode()
+            .put("$model", "defra/certificate-internal/1").put("$type", "gbn-fis");
+        payload.putObject("exchangedDocument").put("identifier", "GBN-FIS-26-AXN04J");
+        when(service.findPayloadById(id)).thenReturn(payload);
+        mvc.perform(get("/notifications/{id}/payload", id))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.$type").value("gbn-fis"))
+            .andExpect(jsonPath("$.exchangedDocument.identifier").value("GBN-FIS-26-AXN04J"));
+    }
+
+    @Test
+    void payloadOfAnUnknownNotificationIsNotFound() throws Exception {
+        when(service.findPayloadById(id)).thenThrow(new NotFoundException("Notification not found with id: " + id));
+        mvc.perform(get("/notifications/{id}/payload", id)).andExpect(status().isNotFound());
+    }
+
+    @Test
     void readsIncompleteCanonicalDraftWithoutRequiringTransport() throws Exception {
         NotificationAggregate draft = notification();
         draft.setNotification(new Notification(null));
         when(service.findById(id)).thenReturn(draft);
-        String response = mvc.perform(get("/notifications/{id}", id))
+        mvc.perform(get("/notifications/{id}", id))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.notification").isMap())
-            .andExpect(jsonPath("$.notification.transport").doesNotExist())
-            .andReturn().getResponse().getContentAsString();
-        assertAggregate(response);
+            .andExpect(jsonPath("$.notification.transport").doesNotExist());
     }
 
     @Test
@@ -560,7 +571,7 @@ class NotificationControllerTest {
         when(service.findById(id)).thenReturn(notification());
         when(service.update(any(), any())).thenReturn(notification());
         mvc.perform(get("/notifications/{id}", id)).andExpect(status().isOk())
-            .andExpect(jsonPath("$.reference").value("GBN-FIS-26-AXN04"));
+            .andExpect(jsonPath("$.reference").value("GBN-FIS-26-AXN04J"));
         mvc.perform(patch("/notifications/{id}", id).contentType(MediaType.APPLICATION_JSON).content(validBody()))
             .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(id.toString()));
     }
@@ -589,7 +600,7 @@ class NotificationControllerTest {
     }
 
     private NotificationAggregate notification() {
-        return new NotificationAggregate(id.toString(), "GBN-FIS-26-AXN04", NotificationStatus.DRAFT,
+        return new NotificationAggregate(id.toString(), "GBN-FIS-26-AXN04J", NotificationStatus.DRAFT,
             "importer", Instant.parse("2026-11-16T16:00:00.123Z"),
             Instant.parse("2026-11-16T16:00:00.123Z"), TransportMode.AIR_FREIGHT);
     }

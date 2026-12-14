@@ -1,0 +1,328 @@
+{
+  "$model": "defra/certificate-internal/1",
+  "$type": "gbn-fis",
+  "exchangedDocument": {
+    "identifier": "GBN-FIS-26-M4X9BR",
+    "notificationStatusCode": "SUBMITTED",
+    "issueDateTime": "2026-12-08T10:30:00Z",
+    "revisionDateTime": "2026-12-08T10:30:00Z",
+    "declarationOptionVersion": "1",
+    "firstSignatoryAuthentication": {
+      "actualDateTime": "2026-12-08T10:29:00Z",
+      "includedClause": [
+        {
+          "identifier": "DECLARATION",
+          "content": "ACCEPTED",
+          "urlId": "https://refdata.tbc.defra.gov.uk/gbn-fis-declaration-statements"
+        }
+      ]
+    },
+    "referenceDocument": [
+      {
+        "typeCode": "CATCH_CERTIFICATE",
+        "urlId": "https://refdata.tbc.defra.gov.uk/gbn-fis-document-types",
+        "identifier": "ISL 2026 CC 004417",
+        "documentId": "CC-IS-2026-11021-01",
+        "documentTypeSource": "CLASSIFIED",
+        "fileId": "9f1b6c2e-4d3a-4e8b-a1c7-2b5d8e0f6a34",
+        "pageFrom": 1,
+        "pageTo": 2,
+        "reviewStatus": "COMPLETE",
+        "extraction": {
+          "status": "COMPLETED",
+          "jobId": "0b6f2c1e-6a53-4c8e-9d52-1f3f5a8a7c11",
+          "segmentId": "da722975-3688-53ab-8285-9ff8910b6666",
+          "fileRevision": 1,
+          "classificationConfidence": 0.93,
+          "overallConfidence": 0.61,
+          "needsReviewFieldCount": 2,
+          "completedAt": "2026-12-08T10:02:00Z",
+          "segmentIndex": 0,
+          "segmentStatus": "EXTRACTED",
+          "classificationMethod": "MODEL_AGREES_WITH_DECLARED",
+          "extractedFields": [
+            {
+              "name": "documentNumber",
+              "value": "ISL 2026 CC 004417",
+              "confidence": 0.97,
+              "sourcePage": 1,
+              "needsReview": false,
+              "targetPath": "exchangedDocument.referenceDocument[0].identifier",
+              "disposition": "ACCEPTED"
+            },
+            {
+              "name": "vesselName",
+              "value": "Hvalur",
+              "confidence": 0.55,
+              "sourcePage": 1,
+              "needsReview": true,
+              "reviewReason": "LOW_CONFIDENCE",
+              "targetPath": "specifiedConsignment.mainCarriageLogisticsTransportMovement[0].vesselName",
+              "disposition": "CHANGED"
+            },
+            {
+              "name": "flagState",
+              "value": "Iceland",
+              "normalisedValue": "IS",
+              "confidence": 0.92,
+              "sourcePage": 1,
+              "needsReview": false,
+              "targetPath": null,
+              "disposition": "SUGGESTED"
+            },
+            {
+              "name": "dateOfLanding",
+              "value": "28/11/2026",
+              "normalisedValue": "2026-11-28",
+              "confidence": 0.9,
+              "sourcePage": 1,
+              "needsReview": false,
+              "targetPath": "specifiedConsignment.landingDate",
+              "disposition": "ACCEPTED"
+            },
+            {
+              "name": "catchDates",
+              "value": null,
+              "confidence": 0,
+              "needsReview": true,
+              "reviewReason": "MISSING",
+              "targetPath": null,
+              "disposition": "IGNORED"
+            }
+          ]
+        }
+      },
+      {
+        "typeCode": "PROCESSING_STATEMENT",
+        "urlId": "https://refdata.tbc.defra.gov.uk/gbn-fis-document-types",
+        "identifier": "ISL 2026 PS 001203",
+        "documentId": "PS-IS-2026-11021-01",
+        "documentTypeSource": "DECLARED",
+        "fileId": "9f1b6c2e-4d3a-4e8b-a1c7-2b5d8e0f6a34",
+        "pageFrom": 3,
+        "pageTo": 3,
+        "reviewStatus": "COMPLETE",
+        "extraction": {
+          "status": "SKIPPED"
+        }
+      },
+      {
+        "typeCode": "CHED",
+        "urlId": "https://refdata.tbc.defra.gov.uk/gbn-fis-document-types",
+        "identifier": "CHEDP.GB.2026.1234567"
+      }
+    ],
+    "extractionJob": [
+      {
+        "jobId": "0b6f2c1e-6a53-4c8e-9d52-1f3f5a8a7c11",
+        "fileId": "9f1b6c2e-4d3a-4e8b-a1c7-2b5d8e0f6a34",
+        "fileRevision": 1,
+        "outcome": "SUCCEEDED_WITH_REVIEW",
+        "isBundle": true,
+        "pageCount": 3,
+        "segmentCount": 2,
+        "blankPageCount": 0,
+        "unknownPageCount": 0,
+        "fieldCount": 5,
+        "needsReviewFieldCount": 2,
+        "needsReviewSegmentCount": 1,
+        "overallConfidence": 0.61,
+        "completedAt": "2026-12-08T10:02:00Z"
+      }
+    ],
+    "fieldProvenance": [
+      {
+        "path": "specifiedConsignment.mainCarriageLogisticsTransportMovement[0].identifier",
+        "source": "CORRECTED",
+        "documentId": "CC-IS-2026-11021-01",
+        "extractionJobId": "0b6f2c1e-6a53-4c8e-9d52-1f3f5a8a7c11",
+        "segmentId": "da722975-3688-53ab-8285-9ff8910b6666",
+        "extractedFieldName": "imoNumber",
+        "sourcePage": 1,
+        "confidence": 0.62,
+        "originalValue": "9876548",
+        "changedAt": "2026-12-08T10:20:00Z",
+        "changedByUserId": "user-0007-fictional"
+      },
+      {
+        "path": "specifiedConsignment.exportCountry.code.value",
+        "source": "EXTRACTED",
+        "documentId": "CC-IS-2026-11021-01",
+        "extractedFieldName": "exportCountry",
+        "sourcePage": 1,
+        "confidence": 0.97,
+        "originalValue": "IS",
+        "changedAt": "2026-12-08T10:05:00Z",
+        "changedByUserId": "user-0007-fictional"
+      }
+    ]
+  },
+  "specifiedConsignment": {
+    "consignorParty": {
+      "name": "Nordic Catch ehf",
+      "postalAddress": {
+        "lineOne": "Hafnarbakki 2",
+        "cityName": "Akureyri",
+        "postcodeCode": "600",
+        "countryId": "IS"
+      }
+    },
+    "importer": {
+      "identifier": "GB222333444000",
+      "urlId": "https://traces-codelists.ec.europa.eu/eori_number",
+      "name": "New England Seafood International Ltd",
+      "postalAddress": {
+        "lineOne": "Genesis Way",
+        "cityName": "Healing, Grimsby",
+        "postcodeCode": "DN37 9TU",
+        "countryId": "GB"
+      },
+      "definedContact": [
+        {
+          "personName": "Jamie Example",
+          "emailURIUniversalCommunication": "imports@nesi.example",
+          "telephoneUniversalCommunication": "+44 1472 000000"
+        }
+      ]
+    },
+    "landingType": "CONTAINERISED",
+    "landingDate": "2026-11-28",
+    "landingLocation": {
+      "identifier": "ISREY",
+      "urlId": "https://service.unece.org/locode/",
+      "name": "Reykjavik",
+      "postalAddress": {
+        "countryId": "IS"
+      }
+    },
+    "exportCountry": {
+      "code": {
+        "value": "IS"
+      }
+    },
+    "exportRegion": "REST_OF_WORLD",
+    "unloadingBaseportLocation": {
+      "identifier": "GBFXT",
+      "urlId": "https://service.unece.org/locode/",
+      "name": "FELIXSTOWE"
+    },
+    "borderControlPostLocation": {
+      "identifier": "FELIXSTOWE-BCP",
+      "name": "Felixstowe BCP"
+    },
+    "mainCarriageLogisticsTransportMovement": [
+      {
+        "identifier": "9876543",
+        "urlId": "https://traces-codelists.ec.europa.eu/ship_imo_number",
+        "modeCode": 1,
+        "vesselName": "NORDIC STAR",
+        "transportContractRelatedReferencedDocument": [
+          {
+            "identifier": "BL-ISL-2026-0318"
+          }
+        ],
+        "arrivalEvent": [
+          {
+            "scheduledOccurrenceDateTime": "2026-12-20T06:00:00Z",
+            "occurrenceLogisticsLocation": {
+              "identifier": "GBFXT",
+              "urlId": "https://service.unece.org/locode/",
+              "name": "FELIXSTOWE"
+            }
+          }
+        ]
+      }
+    ],
+    "utilizedLogisticsTransportEquipment": [
+      {
+        "identifier": "MSCU1102101"
+      },
+      {
+        "identifier": "MSCU1102102"
+      }
+    ],
+    "includedConsignmentItem": [
+      {
+        "includedTradeLineItem": [
+          {
+            "sequenceNumeric": 1,
+            "description": [
+              "Mackerel, fresh or chilled"
+            ],
+            "scientificName": "Scomber scombrus",
+            "typeCode": "MAC",
+            "urlId": "https://refdata.tbc.defra.gov.uk/gbn-fis-species",
+            "commonName": "Atlantic mackerel",
+            "netWeight": {
+              "value": "1200",
+              "unitCode": "KGM"
+            },
+            "netFisheryProductWeight": {
+              "value": "1150",
+              "unitCode": "KGM"
+            },
+            "applicableClassification": [
+              {
+                "systemId": "CN",
+                "classCode": {
+                  "value": "03024400",
+                  "urlId": "https://traces-codelists.ec.europa.eu/cn"
+                }
+              }
+            ]
+          },
+          {
+            "sequenceNumeric": 2,
+            "description": [
+              "Mackerel, fresh or chilled"
+            ],
+            "scientificName": "Scomber japonicus",
+            "typeCode": "MPJ",
+            "urlId": "https://refdata.tbc.defra.gov.uk/gbn-fis-species",
+            "commonName": "Pacific chub mackerel",
+            "netWeight": {
+              "value": "800",
+              "unitCode": "KGM"
+            },
+            "netFisheryProductWeight": {
+              "value": "750",
+              "unitCode": "KGM"
+            },
+            "applicableClassification": [
+              {
+                "systemId": "CN",
+                "classCode": {
+                  "value": "03024400",
+                  "urlId": "https://traces-codelists.ec.europa.eu/cn"
+                }
+              }
+            ]
+          },
+          {
+            "sequenceNumeric": 3,
+            "description": [
+              "Hake, fresh or chilled"
+            ],
+            "scientificName": "Merluccius hubbsi",
+            "typeCode": "HKP",
+            "urlId": "https://refdata.tbc.defra.gov.uk/gbn-fis-species",
+            "commonName": "Argentine hake",
+            "netWeight": {
+              "value": "1100",
+              "unitCode": "KGM"
+            },
+            "applicableClassification": [
+              {
+                "systemId": "CN",
+                "classCode": {
+                  "value": "03025419",
+                  "urlId": "https://traces-codelists.ec.europa.eu/cn"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

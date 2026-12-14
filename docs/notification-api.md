@@ -96,7 +96,7 @@ Location: /notifications/8d2804a9-4bf1-4e31-b89a-bf609df32873
 ```json
 {
   "id": "8d2804a9-4bf1-4e31-b89a-bf609df32873",
-  "reference": "GBN-FIS-26-A7K2Q",
+  "reference": "GBN-FIS-26-A7K2QX",
   "organisationId": "importer",
   "status": "DRAFT",
   "createdAt": "2026-11-23T20:00:00.123Z",
@@ -125,7 +125,7 @@ PATCH returns `200 OK` with:
 ```json
 {
   "id": "8d2804a9-4bf1-4e31-b89a-bf609df32873",
-  "reference": "GBN-FIS-26-A7K2Q",
+  "reference": "GBN-FIS-26-A7K2QX",
   "organisationId": "importer",
   "status": "DRAFT",
   "createdAt": "2026-11-23T20:00:00.123Z",
@@ -144,12 +144,12 @@ Repeating the original POST returns `200 OK`, the same Location and the **first-
 
 ## Persistence and mapping
 
-The [aggregate schema](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/resources/schemas/fis-notification-aggregate.schema.json) describes canonical JSON. It is not a literal BSON collection schema:
+The response JSON is the service's own notification model. It is not a literal BSON collection schema. The standard shape for other services is the [GBN-FIS profile](gbn-fis-profile.md), which is built from this model and checked on every save:
 
 - MongoDB retains the journey UUID as string `_id`; canonical JSON exposes `id`.
 - Persisted timestamps remain BSON dates; API timestamps are UTC strings.
 - Spring Data mapping metadata and private creation-request metadata are not schema-defined JSON properties.
-- Do not apply the JSON schema directly as a MongoDB collection validator.
+- Do not apply the profile schema as a MongoDB collection validator.
 
 Request and response DTOs define the API boundary. Boundary mapping accepts only the supported request subset and projects the full canonical response; the service owns creation and update rules, and Spring Data owns identifier/date storage conversion. Do not serialize the persistence entity directly or blindly expose the raw BSON record. API-local serialization must omit absent optional fields without changing unrelated endpoints.
 
@@ -170,14 +170,14 @@ Reconstruct replay JSON from that original request, immutable ID/reference/creat
 - A mode change does not clear vessel names, IMO numbers, flight numbers, registrations, container numbers or transport-document references, even if some become irrelevant. The aggregate schema permits their coexistence. Reconciliation is deferred.
 - The supplied organisation ID is not a new authenticated authorisation mechanism. Preserve the existing assertion/guard without broadening this ticket.
 
-Draft validity is distinct from submission readiness. The [submitted schema](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/resources/schemas/fis-notification-submitted.schema.json) must not be used to reject these transport-only drafts. Request validation can require mode even though the aggregate schema allows an incomplete draft without it.
+Draft validity is distinct from submission readiness. The [submitted profile schema](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/resources/schemas/gbn-fis-v1/gbn-fis-v1.submitted.schema.json) must not be used to reject these transport-only drafts. Request validation can require mode even though the profile allows an incomplete draft without it.
 
 Legacy flat records have no compatibility reader or migration in this scope. Use the existing isolated test setup with fresh test data. This does not authorise deletion, silent recreation, identity replacement or a claim that historical flat records are supported by the new contract. Any action on an existing shared dataset requires separate approval.
 
 ## Acceptance criteria
 
 1. All three canonical modes create a nested draft with `201`, the supplied UUID and Location. Identical retry returns `200` without another record/reference; conflicting retry returns `409`.
-2. GET and PATCH expose full canonical JSON with `notification.transport.mode`, required identity/state/timestamps and no flat/private/BSON fields. Aggregate-schema validation with format checking succeeds for every success representation, including historical replay.
+2. GET and PATCH expose full canonical JSON with `notification.transport.mode`, required identity/state/timestamps and no flat/private/BSON fields. The GBN-FIS profile payload of every saved notification is valid against `gbn-fis-v1.schema.json` with format checking.
 3. Invalid or unsupported fields/types/values at every request level, explicit nulls and empty patches return `400` before persistence. Nested validation paths are reported through the existing error contract.
 4. PATCH preserves ID/reference/ownership/createdAt and every omitted field. A fixture containing arrival, supporting-document references, transport details and provenance survives both a mode change and a same-mode save, as observed through GET.
 5. Missing patches do not upsert; wrong-organisation/non-draft patches do not mutate data. Existing `404`/`409` behavior, reference collision handling and creation metrics remain intact.

@@ -6,7 +6,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-import static uk.gov.defra.trade.imports.fish.be.NotificationSchemaAssertions.assertAggregate;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -52,6 +51,7 @@ import org.testcontainers.utility.DockerImageName;
 
 import uk.gov.defra.trade.imports.fish.be.domain.NotificationAggregate;
 import uk.gov.defra.trade.imports.fish.be.domain.repository.NotificationRepository;
+import uk.gov.defra.trade.imports.fish.be.profile.GbnFisPayloadValidator;
 
 @ExtendWith(OutputCaptureExtension.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -77,6 +77,7 @@ class NotificationIT {
     @Autowired private NotificationRepository repository;
     @Autowired private MongoTemplate mongoTemplate;
     @Autowired private MeterRegistry meterRegistry;
+    @Autowired private GbnFisPayloadValidator profileValidator;
 
     @DynamicPropertySource
     static void testDependencies(DynamicPropertyRegistry registry) throws IOException {
@@ -148,7 +149,7 @@ class NotificationIT {
             .andExpect(jsonPath("$.notification.arrival.expectedArrivalAt").value("2027-06-15T13:30:00Z"))
             .andExpect(jsonPath("$.notification.arrival.borderControlPost").doesNotExist())
             .andReturn().getResponse().getContentAsString();
-        assertAggregate(patched);
+        assertProfilePayload(id);
 
         String read = mockMvc.perform(get("/notifications/{id}", id)).andExpect(status().isOk())
             .andReturn().getResponse().getContentAsString();
@@ -181,7 +182,7 @@ class NotificationIT {
             .andExpect(jsonPath("$.notification.ched.reference").value("CHEDP.GB.2026.1234567"))
             .andExpect(jsonPath("$.notification.arrival.portOfEntry").value("FELIXSTOWE"))
             .andReturn().getResponse().getContentAsString();
-        assertAggregate(patched);
+        assertProfilePayload(id);
 
         String read = mockMvc.perform(get("/notifications/{id}", id)).andExpect(status().isOk())
             .andReturn().getResponse().getContentAsString();
@@ -215,7 +216,7 @@ class NotificationIT {
             .andExpect(jsonPath("$.notification.exportRegion").value("EU"))
             .andExpect(jsonPath("$.notification.ched").doesNotExist())
             .andReturn().getResponse().getContentAsString();
-        assertAggregate(patched);
+        assertProfilePayload(id);
 
         String read = mockMvc.perform(get("/notifications/{id}", id)).andExpect(status().isOk())
             .andExpect(jsonPath("$.notification.ched").doesNotExist())
@@ -249,11 +250,11 @@ class NotificationIT {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.notification.transport.mode").value("VESSEL"))
             .andReturn().getResponse().getContentAsString();
-        assertAggregate(patched);
+        assertProfilePayload(id);
 
         String read = mockMvc.perform(get("/notifications/{id}", id)).andExpect(status().isOk())
             .andReturn().getResponse().getContentAsString();
-        assertAggregate(read);
+        assertProfilePayload(id);
 
         var mapper = new ObjectMapper();
         var persisted = mapper.readTree(read);
@@ -295,7 +296,7 @@ class NotificationIT {
               "totalNetWeightKg":300.0}]
             """));
         assertThat(saved).isEqualTo(mapper.readTree(patched));
-        assertAggregate(read);
+        assertProfilePayload(id);
 
         var stored = mongoTemplate.getCollection("notifications").find(new Document("_id", id)).first();
         var species = stored.get("notification", Document.class).getList("commodities", Document.class)
@@ -388,7 +389,7 @@ class NotificationIT {
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.notification.transport.mode").value("AIR_FREIGHT"))
             .andReturn().getResponse().getContentAsString();
-        assertAggregate(created);
+        assertProfilePayload(id);
 
         var stored = mongoTemplate.getCollection("notifications").find(new org.bson.Document("_id", id)).first();
         assertThat(stored).isNotNull();
@@ -408,8 +409,7 @@ class NotificationIT {
         var mapper = new ObjectMapper();
         assertThat(mapper.readTree(read)).isEqualTo(mapper.readTree(created));
         assertThat(mapper.readTree(replay)).isEqualTo(mapper.readTree(created));
-        assertAggregate(read);
-        assertAggregate(replay);
+        assertProfilePayload(id);
     }
 
     @Test
@@ -437,7 +437,7 @@ class NotificationIT {
             .andExpect(jsonPath("$.notification.arrival.expectedArrivalTime").value("23:15"))
             .andExpect(jsonPath("$.notification.arrival.expectedArrivalAt").value("2026-12-24T23:15:00Z"))
             .andReturn().getResponse().getContentAsString();
-        assertAggregate(patched);
+        assertProfilePayload(id);
         String read = mockMvc.perform(get("/notifications/{id}", id)).andExpect(status().isOk())
             .andReturn().getResponse().getContentAsString();
         var mapper = new ObjectMapper();
@@ -486,7 +486,6 @@ class NotificationIT {
             .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         var additions = org.bson.Document.parse("""
             {
-              "importerOrganisationId":"represented-importer",
               "createdBy":{"userId":"test-user","actingAs":"IMPORTER"},
               "concurrencyToken":0,
               "notification":{
@@ -508,7 +507,6 @@ class NotificationIT {
                   "totalNetWeightKg":12.5
                 }],
                 "importer":{"name":"Test importer","address":{"countryCode":"GB","townOrCity":"Test town"}},
-                "agent":{"name":"Test agent"},"responsibleParty":"IMPORTER",
                 "exporter":{"name":"Test exporter"},
                 "documents":[{"documentId":"doc-1","documentType":"ADDITIONAL","reviewStatus":"NEEDS_REVIEW"}],
                 "declaration":{"optionVersion":"test-v1","statements":[{"code":"TEST","accepted":false}]}
@@ -538,7 +536,7 @@ class NotificationIT {
             assertThat(saveTime).isAfterOrEqualTo(previousSaveTime);
             expected.set("updatedAt", actual.path("updatedAt"));
             assertThat(actual).isEqualTo(expected);
-            assertAggregate(patched);
+            assertProfilePayload(id);
             String read = mockMvc.perform(get("/notifications/{id}", id)).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
             assertThat(mapper.readTree(read)).isEqualTo(expected);
@@ -584,7 +582,7 @@ class NotificationIT {
         String reference = JsonPath.read(response, "$.reference");
         String createdAt = JsonPath.read(response, "$.createdAt");
         assertThat(Instant.parse(JsonPath.read(response, "$.updatedAt"))).isEqualTo(Instant.parse(createdAt));
-        assertThat(reference).matches("GBN-FIS-\\d{2}-[0-9A-Z]{5}");
+        assertThat(reference).matches("GBN-FIS-\\d{2}-[0-9A-HJKMNP-TV-Z]{6}");
         mockMvc.perform(post("/notifications").header("Idempotency-Key", id)
                 .contentType(MediaType.APPLICATION_JSON).content(body("VESSEL")))
             .andExpect(status().isOk()).andExpect(jsonPath("$.reference").value(reference))
@@ -604,7 +602,7 @@ class NotificationIT {
             Instant updatedAt = Instant.parse(JsonPath.read(updatedResponse, "$.updatedAt"));
             assertThat(updatedAt).isAfterOrEqualTo(previousUpdatedAt);
             assertThat(repository.findById(id).orElseThrow().getUpdatedAt()).isEqualTo(updatedAt);
-            assertAggregate(updatedResponse);
+            assertProfilePayload(id);
             previousUpdatedAt = updatedAt;
         }
         assertThat(counterValue("notification_created")).isEqualTo(createdBefore + 1);
@@ -681,7 +679,7 @@ class NotificationIT {
             .andReturn().getResponse().getContentAsString();
         var mapper = new ObjectMapper();
         assertThat(mapper.readTree(replay)).isEqualTo(mapper.readTree(created));
-        assertAggregate(replay);
+        assertProfilePayload(id);
         mockMvc.perform(post("/notifications").header("Idempotency-Key", id)
                 .contentType(MediaType.APPLICATION_JSON).content(body("ROAD_VEHICLE")))
             .andExpect(status().isConflict());
@@ -689,7 +687,7 @@ class NotificationIT {
             .andExpect(jsonPath("$.notification.transport.mode").value("ROAD_VEHICLE"))
             .andReturn().getResponse().getContentAsString();
         assertThat(mapper.readTree(read)).isEqualTo(mapper.readTree(patched));
-        assertAggregate(read);
+        assertProfilePayload(id);
     }
 
     @Test
@@ -744,6 +742,15 @@ class NotificationIT {
     private String arrivalBody(String port, String date, String time) {
         return "{\"organisationId\":\"represented-importer\",\"notification\":{\"arrival\":{\"portOfEntry\":\""
             + port + "\",\"expectedArrivalDate\":\"" + date + "\",\"expectedArrivalTime\":\"" + time + "\"}}}";
+    }
+
+    /** The notification, mapped to the GBN-FIS profile, is a valid draft payload. */
+    private void assertProfilePayload(String id) throws Exception {
+        String payload = mockMvc.perform(get("/notifications/{id}/payload", id)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.$type").value("gbn-fis"))
+            .andReturn().getResponse().getContentAsString();
+        assertThat(profileValidator.draftViolations(new ObjectMapper().readTree(payload)))
+            .as("GBN-FIS profile violations").isEmpty();
     }
 
     private double counterValue(String name) {

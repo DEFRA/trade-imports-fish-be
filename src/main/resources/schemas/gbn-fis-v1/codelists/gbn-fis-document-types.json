@@ -1,0 +1,42 @@
+{
+  "$id": "https://refdata.tbc.defra.gov.uk/gbn-fis-document-types",
+  "title": "GBN-FIS document types",
+  "description": "Values for typeCode in the GBN-FIS profile. This file is the working source of truth in the absence of a live Defra reference-data service; when that service goes live at https://refdata.tbc.defra.gov.uk/, this file is retired and the URL stays the same.",
+  "values": [
+    {
+      "code": "CATCH_CERTIFICATE",
+      "label": "Catch certificate",
+      "description": "Catch certificate."
+    },
+    {
+      "code": "SIMPLIFIED_CATCH_CERTIFICATE",
+      "label": "Simplified catch certificate",
+      "description": "Simplified catch certificate."
+    },
+    {
+      "code": "REEXPORT_CATCH_CERTIFICATE",
+      "label": "Reexport catch certificate",
+      "description": "Re-export catch certificate."
+    },
+    {
+      "code": "PROCESSING_STATEMENT",
+      "label": "Processing statement",
+      "description": "Processing statement."
+    },
+    {
+      "code": "NON_MANIPULATION_DECLARATION",
+      "label": "Non manipulation declaration",
+      "description": "Non-manipulation declaration."
+    },
+    {
+      "code": "ADDITIONAL",
+      "label": "Additional",
+      "description": "Any other supporting document."
+    },
+    {
+      "code": "CHED",
+      "label": "Ched",
+      "description": "Common Health Entry Document reference."
+    }
+  ]
+}

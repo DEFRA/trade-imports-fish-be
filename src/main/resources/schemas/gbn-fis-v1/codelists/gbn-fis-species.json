@@ -1,0 +1,1302 @@
+{
+  "$id": "https://refdata.tbc.defra.gov.uk/gbn-fis-species",
+  "title": "GBN-FIS species",
+  "description": "Species a GBN-FIS trade line can carry, as FAO ASFIS 3-alpha codes, used as the value space for includedTradeLineItem[].typeCode. Seeded from the notification service commodity reference data and the samples; the authoritative list and its source (MDM) are TBC. This file is the working source of truth in the absence of a live Defra reference-data service; when that service goes live at https://refdata.tbc.defra.gov.uk/, this file is retired and the URL stays the same.",
+  "values": [
+    {
+      "code": "AES",
+      "label": "Aesop shrimp",
+      "description": "Pandalus montagui"
+    },
+    {
+      "code": "ALB",
+      "label": "Albacore",
+      "description": "Thunnus alalunga"
+    },
+    {
+      "code": "ALC",
+      "label": "Baird's slickhead",
+      "description": "Alepocephalus bairdii"
+    },
+    {
+      "code": "ALF",
+      "label": "Alfonsinos nei",
+      "description": "Beryx spp"
+    },
+    {
+      "code": "AMB",
+      "label": "Greater amberjack",
+      "description": "Seriola dumerili"
+    },
+    {
+      "code": "ANE",
+      "label": "European anchovy",
+      "description": "Engraulis encrasicolus"
+    },
+    {
+      "code": "ANF",
+      "label": "Anglerfishes nei",
+      "description": "Lophiidae"
+    },
+    {
+      "code": "ANK",
+      "label": "Blackbellied angler",
+      "description": "Lophius budegassa"
+    },
+    {
+      "code": "ANT",
+      "label": "Blue antimora",
+      "description": "Antimora rostrata"
+    },
+    {
+      "code": "APQ",
+      "label": "Iceland catshark",
+      "description": "Apristurus laurussonii"
+    },
+    {
+      "code": "ARG",
+      "label": "Argentines",
+      "description": "Argentina spp"
+    },
+    {
+      "code": "ARU",
+      "label": "Greater argentine",
+      "description": "Argentina silus"
+    },
+    {
+      "code": "ATP",
+      "label": "Sand smelt",
+      "description": "Atherina presbyter"
+    },
+    {
+      "code": "BER",
+      "label": "Brachypterois serrulata",
+      "description": "Brachypterois serrulata"
+    },
+    {
+      "code": "BET",
+      "label": "Bigeye tuna",
+      "description": "Thunnus obesus"
+    },
+    {
+      "code": "BFT",
+      "label": "Atlantic bluefin tuna",
+      "description": "Thunnus thynnus"
+    },
+    {
+      "code": "BIB",
+      "label": "Pouting(=Bib)",
+      "description": "Trisopterus luscus"
+    },
+    {
+      "code": "BIL",
+      "label": "Marlins,sailfishes,etc. nei",
+      "description": "Istiophoridae"
+    },
+    {
+      "code": "BLI",
+      "label": "Blue ling",
+      "description": "Molva dypterygia"
+    },
+    {
+      "code": "BLL",
+      "label": "Brill",
+      "description": "Scophthalmus rhombus"
+    },
+    {
+      "code": "BLM",
+      "label": "Black marlin",
+      "description": "Istiompax indica"
+    },
+    {
+      "code": "BLP",
+      "label": "Patagonian blennie",
+      "description": "Eleginops maclovinus"
+    },
+    {
+      "code": "BLU",
+      "label": "Bluefish",
+      "description": "Pomatomus saltatrix"
+    },
+    {
+      "code": "BOC",
+      "label": "Boarfish",
+      "description": "Capros aper"
+    },
+    {
+      "code": "BOG",
+      "label": "Bogue",
+      "description": "Boops boops"
+    },
+    {
+      "code": "BON",
+      "label": "Atlantic bonito",
+      "description": "Sarda sarda"
+    },
+    {
+      "code": "BRB",
+      "label": "Black seabream",
+      "description": "Spondyliosoma cantharus"
+    },
+    {
+      "code": "BRF",
+      "label": "Blackbelly rosefish",
+      "description": "Helicolenus dactylopterus"
+    },
+    {
+      "code": "BSF",
+      "label": "Black scabbardfish",
+      "description": "Aphanopus carbo"
+    },
+    {
+      "code": "BSH",
+      "label": "Blue shark",
+      "description": "Prionace glauca"
+    },
+    {
+      "code": "BSS",
+      "label": "European seabass",
+      "description": "Dicentrarchus labrax"
+    },
+    {
+      "code": "BUM",
+      "label": "Blue marlin",
+      "description": "Makaira nigricans"
+    },
+    {
+      "code": "BXD",
+      "label": "Alfonsino",
+      "description": "Beryx decadactylus"
+    },
+    {
+      "code": "BYS",
+      "label": "Splendid alfonsino",
+      "description": "Beryx splendens"
+    },
+    {
+      "code": "CAA",
+      "label": "Atlantic wolffish",
+      "description": "Anarhichas lupus"
+    },
+    {
+      "code": "CAP",
+      "label": "Capelin",
+      "description": "Mallotus villosus"
+    },
+    {
+      "code": "CAT",
+      "label": "Wolffishes(=Catfishes) nei",
+      "description": "Anarhichas spp"
+    },
+    {
+      "code": "CBC",
+      "label": "Red bandfish",
+      "description": "Cepola macrophthalma"
+    },
+    {
+      "code": "CCE",
+      "label": "Bull shark",
+      "description": "Carcharhinus leucas"
+    },
+    {
+      "code": "CCL",
+      "label": "Blacktip shark",
+      "description": "Carcharhinus limbatus"
+    },
+    {
+      "code": "CEO",
+      "label": "Rudderfish",
+      "description": "Centrolophus niger"
+    },
+    {
+      "code": "CES",
+      "label": "Pike icefish",
+      "description": "Champsocephalus esox"
+    },
+    {
+      "code": "CET",
+      "label": "Wedge sole",
+      "description": "Dicologlossa cuneata"
+    },
+    {
+      "code": "CFB",
+      "label": "Black dogfish",
+      "description": "Centroscyllium fabricii"
+    },
+    {
+      "code": "CJM",
+      "label": "Chilean jack mackerel",
+      "description": "Trachurus murphyi"
+    },
+    {
+      "code": "CMO",
+      "label": "Rabbit fish",
+      "description": "Chimaera monstrosa"
+    },
+    {
+      "code": "COD",
+      "label": "Atlantic cod",
+      "description": "Gadus morhua"
+    },
+    {
+      "code": "COE",
+      "label": "European conger",
+      "description": "Conger conger"
+    },
+    {
+      "code": "CPR",
+      "label": "Common prawn",
+      "description": "Palaemon serratus"
+    },
+    {
+      "code": "CRE",
+      "label": "Edible crab (brown crab)",
+      "description": "Cancer pagurus"
+    },
+    {
+      "code": "CRG",
+      "label": "Green crab",
+      "description": "Carcinus maenas"
+    },
+    {
+      "code": "CRR",
+      "label": "Red crab",
+      "description": "Chaceon quinquedens"
+    },
+    {
+      "code": "CRW",
+      "label": "Palinurid spiny lobsters nei",
+      "description": "Palinurus spp"
+    },
+    {
+      "code": "CSH",
+      "label": "Common shrimp",
+      "description": "Crangon crangon"
+    },
+    {
+      "code": "CTC",
+      "label": "Common cuttlefish",
+      "description": "Sepia officinalis"
+    },
+    {
+      "code": "CTL",
+      "label": "Cuttlefish, bobtail squids nei",
+      "description": "Sepiidae, Sepiolidae"
+    },
+    {
+      "code": "CUS",
+      "label": "Pink cusk-eel",
+      "description": "Genypterus blacodes"
+    },
+    {
+      "code": "CYH",
+      "label": "Large-eyed rabbitfish",
+      "description": "Hydrolagus mirabilis"
+    },
+    {
+      "code": "CYO",
+      "label": "Portuguese dogfish",
+      "description": "Centroscymnus coelolepis"
+    },
+    {
+      "code": "CYP",
+      "label": "Longnose velvet dogfish",
+      "description": "Centroselachus crepidater"
+    },
+    {
+      "code": "DAB",
+      "label": "Common dab",
+      "description": "Limanda limanda"
+    },
+    {
+      "code": "DCA",
+      "label": "Birdbeak dogfish",
+      "description": "Deania calceus"
+    },
+    {
+      "code": "DEL",
+      "label": "Large-eye dentex",
+      "description": "Dentex macrophthalmus"
+    },
+    {
+      "code": "DGH",
+      "label": "Dogfishes and hounds nei",
+      "description": "Squalidae, Scyliorhinidae"
+    },
+    {
+      "code": "DGS",
+      "label": "Piked dogfish",
+      "description": "Squalus acanthias"
+    },
+    {
+      "code": "DGX",
+      "label": "Dogfish sharks nei",
+      "description": "Squalidae"
+    },
+    {
+      "code": "DOL",
+      "label": "Common dolphinfish",
+      "description": "Coryphaena hippurus"
+    },
+    {
+      "code": "EEO",
+      "label": "Queen snapper",
+      "description": "Etelis oculatus"
+    },
+    {
+      "code": "ELE",
+      "label": "European eel",
+      "description": "Anguilla anguilla"
+    },
+    {
+      "code": "ELP",
+      "label": "Eelpout",
+      "description": "Zoarces viviparus"
+    },
+    {
+      "code": "ENX",
+      "label": "Rock cook",
+      "description": "Centrolabrus exoletus"
+    },
+    {
+      "code": "EOI",
+      "label": "Horned octopus",
+      "description": "Eledone cirrhosa"
+    },
+    {
+      "code": "EPI",
+      "label": "Black cardinal fish",
+      "description": "Epigonus telescopus"
+    },
+    {
+      "code": "ETR",
+      "label": "Great lanternshark",
+      "description": "Etmopterus princeps"
+    },
+    {
+      "code": "ETX",
+      "label": "Velvet belly",
+      "description": "Etmopterus spinax"
+    },
+    {
+      "code": "FAL",
+      "label": "Silky shark",
+      "description": "Carcharhinus falciformis"
+    },
+    {
+      "code": "FIL",
+      "label": "Threadsail filefish",
+      "description": "Stephanolepis cirrhifer"
+    },
+    {
+      "code": "FLE",
+      "label": "European flounder",
+      "description": "Platichthys flesus"
+    },
+    {
+      "code": "FOR",
+      "label": "Forkbeard",
+      "description": "Phycis phycis"
+    },
+    {
+      "code": "FRZ",
+      "label": "Frigate and bullet tunas",
+      "description": "Auxis thazard, A. rochei"
+    },
+    {
+      "code": "GAG",
+      "label": "Tope shark",
+      "description": "Galeorhinus galeus"
+    },
+    {
+      "code": "GAM",
+      "label": "Mouse catshark",
+      "description": "Galeus murinus"
+    },
+    {
+      "code": "GAR",
+      "label": "Garfish",
+      "description": "Belone belone"
+    },
+    {
+      "code": "GFB",
+      "label": "Greater forkbeard",
+      "description": "Phycis blennoides"
+    },
+    {
+      "code": "GHL",
+      "label": "Greenland halibut",
+      "description": "Reinhardtius hippoglossoides"
+    },
+    {
+      "code": "GIS",
+      "label": "Jumbo flying squid",
+      "description": "Dosidicus gigas"
+    },
+    {
+      "code": "GPD",
+      "label": "Dusky grouper",
+      "description": "Epinephelus marginatus"
+    },
+    {
+      "code": "GRM",
+      "label": "Patagonian grenadier",
+      "description": "Pomadasys argenteus"
+    },
+    {
+      "code": "GRN",
+      "label": "Blue grenadier",
+      "description": "Macruronus novaezelandiae"
+    },
+    {
+      "code": "GRX",
+      "label": "Grunts, sweetlips nei",
+      "description": "Haemulidae (=Pomadasyidae)"
+    },
+    {
+      "code": "GSK",
+      "label": "Greenland shark",
+      "description": "Somniosus microcephalus"
+    },
+    {
+      "code": "GUG",
+      "label": "Grey gurnard",
+      "description": "Eutrigla gurnardus"
+    },
+    {
+      "code": "GUP",
+      "label": "Gulper shark",
+      "description": "Centrophorus granulosus"
+    },
+    {
+      "code": "GUQ",
+      "label": "Leafscale gulper shark",
+      "description": "Centrophorus squamosus"
+    },
+    {
+      "code": "GUR",
+      "label": "Red gurnard",
+      "description": "Chelidonichthys cuculus"
+    },
+    {
+      "code": "GUU",
+      "label": "Tub gurnard",
+      "description": "Chelidonichthys lucerna"
+    },
+    {
+      "code": "GUX",
+      "label": "Gurnards, searobins nei",
+      "description": "Triglidae"
+    },
+    {
+      "code": "HAD",
+      "label": "Haddock",
+      "description": "Melanogrammus aeglefinus"
+    },
+    {
+      "code": "HAF",
+      "label": "Hatchetfishes nei",
+      "description": "Sternoptychidae"
+    },
+    {
+      "code": "HAL",
+      "label": "Atlantic halibut",
+      "description": "Hippoglossus hippoglossus"
+    },
+    {
+      "code": "HER",
+      "label": "Atlantic herring",
+      "description": "Clupea harengus"
+    },
+    {
+      "code": "HKE",
+      "label": "European hake",
+      "description": "Merluccius merluccius"
+    },
+    {
+      "code": "HKP",
+      "label": "Argentine hake",
+      "description": "Merluccius hubbsi"
+    },
+    {
+      "code": "HOM",
+      "label": "Atlantic horse mackerel",
+      "description": "Trachurus trachurus"
+    },
+    {
+      "code": "HPR",
+      "label": "Mediterranean slimehead",
+      "description": "Hoplostethus mediterraneus"
+    },
+    {
+      "code": "HXC",
+      "label": "Frilled shark",
+      "description": "Chlamydoselachus anguineus"
+    },
+    {
+      "code": "ILL",
+      "label": "Shortfin squids nei",
+      "description": "Illex spp"
+    },
+    {
+      "code": "JAD",
+      "label": "Norwegian skate",
+      "description": "Dipturus nidarosiensis"
+    },
+    {
+      "code": "JAX",
+      "label": "Jack and horse mackerels nei",
+      "description": "Trachurus spp"
+    },
+    {
+      "code": "JDP",
+      "label": "Common stingray",
+      "description": "Dasyatis pastinaca"
+    },
+    {
+      "code": "JDV",
+      "label": "Common spider crab",
+      "description": "Maja brachydactyla"
+    },
+    {
+      "code": "JOD",
+      "label": "John dory",
+      "description": "Zeus faber"
+    },
+    {
+      "code": "KCP",
+      "label": "Kingklip",
+      "description": "Genypterus capensis"
+    },
+    {
+      "code": "KCS",
+      "label": "King crabs",
+      "description": "Paralithodes spp"
+    },
+    {
+      "code": "KCX",
+      "label": "King crabs, stone crabs nei",
+      "description": "Lithodidae"
+    },
+    {
+      "code": "KEF",
+      "label": "Deep-sea red crab",
+      "description": "Chaceon affinis"
+    },
+    {
+      "code": "LBE",
+      "label": "European lobster",
+      "description": "Homarus gammarus"
+    },
+    {
+      "code": "LDB",
+      "label": "Four-spot megrim",
+      "description": "Lepidorhombus boscii"
+    },
+    {
+      "code": "LEC",
+      "label": "Escolar",
+      "description": "Lepidocybium flavobrunneum"
+    },
+    {
+      "code": "LEE",
+      "label": "Leerfish",
+      "description": "Lichia amia"
+    },
+    {
+      "code": "LEM",
+      "label": "Lemon sole",
+      "description": "Microstomus kitt"
+    },
+    {
+      "code": "LEZ",
+      "label": "Megrims nei",
+      "description": "Lepidorhombus spp"
+    },
+    {
+      "code": "LIN",
+      "label": "Ling",
+      "description": "Molva molva"
+    },
+    {
+      "code": "LIO",
+      "label": "Velvet swimcrab",
+      "description": "Necora puber"
+    },
+    {
+      "code": "LMA",
+      "label": "Longfin mako",
+      "description": "Isurus paucus"
+    },
+    {
+      "code": "LOQ",
+      "label": "Craylets, squat lobsters nei",
+      "description": "Galatheidae"
+    },
+    {
+      "code": "LTA",
+      "label": "Little tunny(=Atl.black skipj)",
+      "description": "Euthynnus alletteratus"
+    },
+    {
+      "code": "LUM",
+      "label": "Lumpfish(=Lumpsucker)",
+      "description": "Cyclopterus lumpus"
+    },
+    {
+      "code": "LYY",
+      "label": "Dragonet",
+      "description": "Callionymus lyra"
+    },
+    {
+      "code": "MAC",
+      "label": "Atlantic mackerel",
+      "description": "Scomber scombrus"
+    },
+    {
+      "code": "MAK",
+      "label": "Mako sharks",
+      "description": "Isurus spp"
+    },
+    {
+      "code": "MAS",
+      "label": "Pacific chub mackerel",
+      "description": "Scomber japonicus"
+    },
+    {
+      "code": "MEG",
+      "label": "Megrim",
+      "description": "Lepidorhombus whiffiagonis"
+    },
+    {
+      "code": "MGR",
+      "label": "Meagre",
+      "description": "Argyrosomus regius"
+    },
+    {
+      "code": "MKG",
+      "label": "Thickback sole",
+      "description": "Microchirus variegatus"
+    },
+    {
+      "code": "MON",
+      "label": "Angler(=Monk)",
+      "description": "Lophius piscatorius"
+    },
+    {
+      "code": "MOP",
+      "label": "Sunfish",
+      "description": "Mola spp"
+    },
+    {
+      "code": "MPJ",
+      "label": "Pacific chub mackerel",
+      "description": "Scomber japonicus"
+    },
+    {
+      "code": "MUL",
+      "label": "Mullets nei",
+      "description": "Mugilidae"
+    },
+    {
+      "code": "MUR",
+      "label": "Surmullet",
+      "description": "Mullus surmuletus"
+    },
+    {
+      "code": "MUT",
+      "label": "Red mullet",
+      "description": "Mullus barbatus"
+    },
+    {
+      "code": "NEC",
+      "label": "Red codling",
+      "description": "Pseudophycis bachus"
+    },
+    {
+      "code": "NEP",
+      "label": "Norway lobster",
+      "description": "Nephrops norvegicus"
+    },
+    {
+      "code": "NOP",
+      "label": "Norway pout",
+      "description": "Trisopterus esmarkii"
+    },
+    {
+      "code": "NOT",
+      "label": "Patagonian rockcod",
+      "description": "Patagonotothen brevicauda"
+    },
+    {
+      "code": "OCC",
+      "label": "Common octopus",
+      "description": "Octopus vulgaris"
+    },
+    {
+      "code": "OCM",
+      "label": "Horned and musky octopuses",
+      "description": "Eledone spp"
+    },
+    {
+      "code": "OCT",
+      "label": "Octopuses, etc. nei",
+      "description": "Octopodidae"
+    },
+    {
+      "code": "OCZ",
+      "label": "Octopuses nei",
+      "description": "Octopus spp"
+    },
+    {
+      "code": "OIL",
+      "label": "Oilfish",
+      "description": "Ruvettus pretiosus"
+    },
+    {
+      "code": "ORY",
+      "label": "Orange roughy",
+      "description": "Hoplostethus atlanticus"
+    },
+    {
+      "code": "OXN",
+      "label": "Sailfin roughshark",
+      "description": "Oxynotus paradoxus"
+    },
+    {
+      "code": "PAN",
+      "label": "Pandalus shrimps nei",
+      "description": "Pandalus spp"
+    },
+    {
+      "code": "PEN",
+      "label": "Penaeus shrimps nei",
+      "description": "Penaeus spp"
+    },
+    {
+      "code": "PER",
+      "label": "Periwinkles nei",
+      "description": "Littorina spp"
+    },
+    {
+      "code": "PHO",
+      "label": "Risso's smooth-head",
+      "description": "Alepocephalus rostratus"
+    },
+    {
+      "code": "PIL",
+      "label": "European pilchard(=Sardine)",
+      "description": "Sardina pilchardus"
+    },
+    {
+      "code": "PLA",
+      "label": "Amer. plaice(=Long rough dab)",
+      "description": "Hippoglossoides platessoides"
+    },
+    {
+      "code": "PLE",
+      "label": "European plaice",
+      "description": "Pleuronectes platessa"
+    },
+    {
+      "code": "POA",
+      "label": "Atlantic pomfret",
+      "description": "Brama brama"
+    },
+    {
+      "code": "POK",
+      "label": "Saithe(=Pollock)",
+      "description": "Pollachius virens"
+    },
+    {
+      "code": "POL",
+      "label": "Pollack",
+      "description": "Pollachius pollachius"
+    },
+    {
+      "code": "POS",
+      "label": "Southern blue whiting",
+      "description": "Micromesistius australis"
+    },
+    {
+      "code": "POX",
+      "label": "Pompanos nei",
+      "description": "Trachinotus spp"
+    },
+    {
+      "code": "PRA",
+      "label": "Northern prawn",
+      "description": "Pandalus borealis"
+    },
+    {
+      "code": "RCT",
+      "label": "Straightnose rabbitfish",
+      "description": "Rhinochimaera atlantica"
+    },
+    {
+      "code": "REB",
+      "label": "Beaked redfish",
+      "description": "Sebastes mentella"
+    },
+    {
+      "code": "RED",
+      "label": "Atlantic redfishes nei",
+      "description": "Sebastes spp"
+    },
+    {
+      "code": "RHG",
+      "label": "Roughhead grenadier",
+      "description": "Macrourus berglax"
+    },
+    {
+      "code": "RIB",
+      "label": "Common mora",
+      "description": "Mora moro"
+    },
+    {
+      "code": "RJA",
+      "label": "White skate",
+      "description": "Rostroraja alba"
+    },
+    {
+      "code": "RJB",
+      "label": "Blue skate",
+      "description": "Dipturus batis"
+    },
+    {
+      "code": "RJC",
+      "label": "Thornback ray",
+      "description": "Raja clavata"
+    },
+    {
+      "code": "RJE",
+      "label": "Small-eyed ray",
+      "description": "Raja microocellata"
+    },
+    {
+      "code": "RJF",
+      "label": "Shagreen ray",
+      "description": "Leucoraja fullonica"
+    },
+    {
+      "code": "RJG",
+      "label": "Arctic skate",
+      "description": "Amblyraja hyperborea"
+    },
+    {
+      "code": "RJH",
+      "label": "Blonde ray",
+      "description": "Raja brachyura"
+    },
+    {
+      "code": "RJI",
+      "label": "Sandy ray",
+      "description": "Leucoraja circularis"
+    },
+    {
+      "code": "RJM",
+      "label": "Spotted ray",
+      "description": "Raja montagui"
+    },
+    {
+      "code": "RJN",
+      "label": "Cuckoo ray",
+      "description": "Leucoraja naevus"
+    },
+    {
+      "code": "RJO",
+      "label": "Longnosed skate",
+      "description": "Dipturus oxyrinchus"
+    },
+    {
+      "code": "RJR",
+      "label": "Starry ray",
+      "description": "Amblyraja radiata"
+    },
+    {
+      "code": "RJU",
+      "label": "Undulate ray",
+      "description": "Raja undulata"
+    },
+    {
+      "code": "RJY",
+      "label": "Round ray",
+      "description": "Rajella fyllae"
+    },
+    {
+      "code": "RNG",
+      "label": "Roundnose grenadier",
+      "description": "Coryphaenoides rupestris"
+    },
+    {
+      "code": "ROL",
+      "label": "Rocklings nei",
+      "description": "Gaidropsarus spp"
+    },
+    {
+      "code": "RSE",
+      "label": "Red scorpionfish",
+      "description": "Scorpaena scrofa"
+    },
+    {
+      "code": "SAA",
+      "label": "Round sardinella",
+      "description": "Sardinella aurita"
+    },
+    {
+      "code": "SAE",
+      "label": "Madeiran sardinella",
+      "description": "Sardinella maderensis"
+    },
+    {
+      "code": "SAL",
+      "label": "Atlantic salmon",
+      "description": "Salmo salar"
+    },
+    {
+      "code": "SAN",
+      "label": "Sandeels(=Sandlances) nei",
+      "description": "Ammodytes spp"
+    },
+    {
+      "code": "SAO",
+      "label": "Tadpole codling",
+      "description": "Salilota australis"
+    },
+    {
+      "code": "SBA",
+      "label": "Axillary seabream",
+      "description": "Pagellus acarne"
+    },
+    {
+      "code": "SBG",
+      "label": "Gilthead seabream",
+      "description": "Sparus aurata"
+    },
+    {
+      "code": "SBL",
+      "label": "Bluntnose sixgill shark",
+      "description": "Hexanchus griseus"
+    },
+    {
+      "code": "SBR",
+      "label": "Blackspot seabream",
+      "description": "Pagellus bogaraveo"
+    },
+    {
+      "code": "SBX",
+      "label": "Porgies, seabreams nei",
+      "description": "Sparidae"
+    },
+    {
+      "code": "SBZ",
+      "label": "Zebra seabream",
+      "description": "Diplodus cervinus"
+    },
+    {
+      "code": "SCK",
+      "label": "Kitefin shark",
+      "description": "Dalatias licha"
+    },
+    {
+      "code": "SCR",
+      "label": "Spinous spider crab",
+      "description": "Maja squinado"
+    },
+    {
+      "code": "SDS",
+      "label": "Starry smooth-hound",
+      "description": "Mustelus asterias"
+    },
+    {
+      "code": "SFA",
+      "label": "Indo-Pacific sailfish",
+      "description": "Istiophorus platypterus"
+    },
+    {
+      "code": "SFS",
+      "label": "Silver scabbardfish",
+      "description": "Lepidopus caudatus"
+    },
+    {
+      "code": "SHD",
+      "label": "Allis and twaite shads",
+      "description": "Alosa alosa, A. fallax"
+    },
+    {
+      "code": "SHO",
+      "label": "Blackmouth catshark",
+      "description": "Galeus melastomus"
+    },
+    {
+      "code": "SKA",
+      "label": "Raja rays nei",
+      "description": "Raja spp"
+    },
+    {
+      "code": "SLI",
+      "label": "Spanish ling",
+      "description": "Molva macrophthalma"
+    },
+    {
+      "code": "SLO",
+      "label": "Common spiny lobster",
+      "description": "Palinurus elephas"
+    },
+    {
+      "code": "SMA",
+      "label": "Shortfin mako",
+      "description": "Isurus oxyrinchus"
+    },
+    {
+      "code": "SMD",
+      "label": "Smooth-hound",
+      "description": "Mustelus mustelus"
+    },
+    {
+      "code": "SME",
+      "label": "European smelt",
+      "description": "Osmerus eperlanus"
+    },
+    {
+      "code": "SOL",
+      "label": "Common sole",
+      "description": "Solea solea"
+    },
+    {
+      "code": "SOS",
+      "label": "Sand sole",
+      "description": "Pegusa lascaris"
+    },
+    {
+      "code": "SOX",
+      "label": "Soles nei",
+      "description": "Soleidae"
+    },
+    {
+      "code": "SPN",
+      "label": "Hammerhead sharks nei",
+      "description": "Sphyrna spp"
+    },
+    {
+      "code": "SPR",
+      "label": "European sprat",
+      "description": "Sprattus sprattus"
+    },
+    {
+      "code": "SQA",
+      "label": "Argentine shortfin squid",
+      "description": "Illex argentinus"
+    },
+    {
+      "code": "SQC",
+      "label": "Common squids nei",
+      "description": "Loligo spp"
+    },
+    {
+      "code": "SQE",
+      "label": "European flying squid",
+      "description": "Todarodes sagittatus"
+    },
+    {
+      "code": "SQI",
+      "label": "Northern shortfin squid",
+      "description": "Illex illecebrosus"
+    },
+    {
+      "code": "SQP",
+      "label": "Patagonian squid",
+      "description": "Doryteuthis gahi"
+    },
+    {
+      "code": "SQR",
+      "label": "European squid",
+      "description": "Loligo vulgaris"
+    },
+    {
+      "code": "SQS",
+      "label": "Sevenstar flying squid",
+      "description": "Martialia hyadesi"
+    },
+    {
+      "code": "SQU",
+      "label": "Various squids nei",
+      "description": "Loliginidae, Ommastrephidae"
+    },
+    {
+      "code": "SQZ",
+      "label": "Inshore squids nei",
+      "description": "Loliginidae"
+    },
+    {
+      "code": "STU",
+      "label": "Sturgeons nei",
+      "description": "Acipenseridae"
+    },
+    {
+      "code": "SWO",
+      "label": "Swordfish",
+      "description": "Xiphias gladius"
+    },
+    {
+      "code": "SYC",
+      "label": "Small-spotted catshark",
+      "description": "Scyliorhinus canicula"
+    },
+    {
+      "code": "SYR",
+      "label": "Knifetooth dogfish",
+      "description": "Scymnodon ringens"
+    },
+    {
+      "code": "SYT",
+      "label": "Nursehound",
+      "description": "Scyliorhinus stellaris"
+    },
+    {
+      "code": "SYX",
+      "label": "Catsharks, etc. nei",
+      "description": "Scyliorhinidae"
+    },
+    {
+      "code": "TBR",
+      "label": "Goldsinny-wrasse",
+      "description": "Ctenolabrus rupestris"
+    },
+    {
+      "code": "TDQ",
+      "label": "Lesser flying squid",
+      "description": "Todaropsis eblanae"
+    },
+    {
+      "code": "TGS",
+      "label": "Caramote prawn",
+      "description": "Penaeus kerathurus"
+    },
+    {
+      "code": "THR",
+      "label": "Thresher sharks nei",
+      "description": "Alopias spp"
+    },
+    {
+      "code": "TJX",
+      "label": "Atlantic thornyhead",
+      "description": "Trachyscorpia cristulata"
+    },
+    {
+      "code": "TOP",
+      "label": "Patagonian toothfish",
+      "description": "Dissostichus eleginoides"
+    },
+    {
+      "code": "TRA",
+      "label": "Weeverfishes nei",
+      "description": "Trachinidae"
+    },
+    {
+      "code": "TRI",
+      "label": "Triggerfishes, durgons nei",
+      "description": "Balistidae"
+    },
+    {
+      "code": "TRS",
+      "label": "Sea trout",
+      "description": "Salmo trutta"
+    },
+    {
+      "code": "TTO",
+      "label": "Electric ray",
+      "description": "Tetronarce nobiliana"
+    },
+    {
+      "code": "TTR",
+      "label": "Marbled electric ray",
+      "description": "Torpedo marmorata"
+    },
+    {
+      "code": "TUR",
+      "label": "Turbot",
+      "description": "Scophthalmus maximus"
+    },
+    {
+      "code": "URC",
+      "label": "Sea urchins nei",
+      "description": "Strongylocentrotus spp"
+    },
+    {
+      "code": "USB",
+      "label": "Ballan wrasse",
+      "description": "Labrus bergylta"
+    },
+    {
+      "code": "USK",
+      "label": "Tusk(=Cusk)",
+      "description": "Brosme brosme"
+    },
+    {
+      "code": "WAH",
+      "label": "Wahoo",
+      "description": "Acanthocybium solandri"
+    },
+    {
+      "code": "WEG",
+      "label": "Greater weever",
+      "description": "Trachinus draco"
+    },
+    {
+      "code": "WHB",
+      "label": "Blue whiting(=Poutassou)",
+      "description": "Micromesistius poutassou"
+    },
+    {
+      "code": "WHE",
+      "label": "Whelk",
+      "description": "Buccinum undatum"
+    },
+    {
+      "code": "WHG",
+      "label": "Whiting",
+      "description": "Merlangius merlangus"
+    },
+    {
+      "code": "WIT",
+      "label": "Witch flounder",
+      "description": "Glyptocephalus cynoglossus"
+    },
+    {
+      "code": "WRA",
+      "label": "Wrasses, hogfishes, etc. nei",
+      "description": "Labridae"
+    },
+    {
+      "code": "WRF",
+      "label": "Wreckfish",
+      "description": "Polyprion americanus"
+    },
+    {
+      "code": "YEL",
+      "label": "Yellowtail flounder",
+      "description": "Myzopsetta ferruginea"
+    },
+    {
+      "code": "YFM",
+      "label": "Corkwing wrasse",
+      "description": "Symphodus melops"
+    },
+    {
+      "code": "YFT",
+      "label": "Yellowfin tuna",
+      "description": "Thunnus albacares"
+    },
+    {
+      "code": "YTC",
+      "label": "Yellowtail amberjack",
+      "description": "Seriola lalandi"
+    },
+    {
+      "code": "ZGP",
+      "label": "Topknot",
+      "description": "Zeugopterus punctatus"
+    }
+  ]
+}

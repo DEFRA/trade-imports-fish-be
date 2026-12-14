@@ -1,0 +1,304 @@
+{
+  "$model": "defra/certificate-internal/1",
+  "$type": "gbn-fis",
+  "exchangedDocument": {
+    "identifier": "GBN-FIS-26-3H8W2K",
+    "notificationStatusCode": "SUBMITTED",
+    "issueDateTime": "2026-12-08T11:00:00Z",
+    "revisionDateTime": "2026-12-08T11:00:00Z",
+    "declarationOptionVersion": "1",
+    "firstSignatoryAuthentication": {
+      "actualDateTime": "2026-12-08T10:59:00Z",
+      "includedClause": [
+        {
+          "identifier": "DECLARATION",
+          "content": "ACCEPTED",
+          "urlId": "https://refdata.tbc.defra.gov.uk/gbn-fis-declaration-statements"
+        }
+      ]
+    },
+    "referenceDocument": [
+      {
+        "typeCode": "CATCH_CERTIFICATE",
+        "urlId": "https://refdata.tbc.defra.gov.uk/gbn-fis-document-types",
+        "identifier": "FR-CC-2026-BL-007731",
+        "documentId": "CC-FR-2026-007731-01",
+        "documentTypeSource": "CLASSIFIED",
+        "fileId": "5b7c9d21-3e4f-4a68-8c10-9d2e6f1a7b43",
+        "pageFrom": 1,
+        "pageTo": 2,
+        "reviewStatus": "COMPLETE",
+        "extraction": {
+          "status": "COMPLETED",
+          "jobId": "c41e7a90-2b6d-4f83-a5e1-0d9c3b8f6e27",
+          "segmentId": "7a30d5b2-6c18-5e94-b2f7-31a8c4e90d65",
+          "fileRevision": 1,
+          "classificationConfidence": 0.9,
+          "overallConfidence": 0.74,
+          "needsReviewFieldCount": 1,
+          "completedAt": "2026-12-08T10:40:00Z",
+          "segmentIndex": 0,
+          "segmentStatus": "EXTRACTED",
+          "classificationMethod": "MODEL_AGREES_WITH_DECLARED",
+          "extractedFields": [
+            {
+              "name": "documentNumber",
+              "value": "FR-CC-2026-BL-007731",
+              "confidence": 0.97,
+              "sourcePage": 1,
+              "needsReview": false,
+              "targetPath": "exchangedDocument.referenceDocument[0].identifier",
+              "disposition": "ACCEPTED"
+            },
+            {
+              "name": "dateOfLanding",
+              "value": "01/12/2026",
+              "normalisedValue": "2026-12-01",
+              "confidence": 0.93,
+              "sourcePage": 1,
+              "needsReview": false,
+              "targetPath": "specifiedConsignment.landingDate",
+              "disposition": "ACCEPTED"
+            },
+            {
+              "name": "transportDocumentRef",
+              "value": "CMR-FR-2026-BL-0331O",
+              "confidence": 0.6,
+              "sourcePage": 2,
+              "needsReview": true,
+              "reviewReason": "LOW_CONFIDENCE",
+              "targetPath": "specifiedConsignment.mainCarriageLogisticsTransportMovement[0].transportContractRelatedReferencedDocument[0].identifier",
+              "disposition": "CHANGED"
+            },
+            {
+              "name": "flagState",
+              "value": "France",
+              "normalisedValue": "FR",
+              "confidence": 0.94,
+              "sourcePage": 1,
+              "needsReview": false,
+              "targetPath": null,
+              "disposition": "SUGGESTED"
+            }
+          ]
+        }
+      }
+    ],
+    "extractionJob": [
+      {
+        "jobId": "c41e7a90-2b6d-4f83-a5e1-0d9c3b8f6e27",
+        "fileId": "5b7c9d21-3e4f-4a68-8c10-9d2e6f1a7b43",
+        "fileRevision": 1,
+        "outcome": "SUCCEEDED_WITH_REVIEW",
+        "isBundle": false,
+        "pageCount": 2,
+        "segmentCount": 1,
+        "blankPageCount": 0,
+        "unknownPageCount": 0,
+        "fieldCount": 4,
+        "needsReviewFieldCount": 1,
+        "needsReviewSegmentCount": 1,
+        "overallConfidence": 0.74,
+        "completedAt": "2026-12-08T10:40:00Z"
+      }
+    ],
+    "fieldProvenance": [
+      {
+        "path": "specifiedConsignment.landingDate",
+        "source": "EXTRACTED",
+        "documentId": "CC-FR-2026-007731-01",
+        "extractionJobId": "c41e7a90-2b6d-4f83-a5e1-0d9c3b8f6e27",
+        "segmentId": "7a30d5b2-6c18-5e94-b2f7-31a8c4e90d65",
+        "extractedFieldName": "dateOfLanding",
+        "sourcePage": 1,
+        "confidence": 0.93,
+        "changedAt": "2026-12-08T10:45:00Z",
+        "changedByUserId": "user-0021-fictional"
+      },
+      {
+        "path": "specifiedConsignment.mainCarriageLogisticsTransportMovement[0].transportContractRelatedReferencedDocument[0].identifier",
+        "source": "CORRECTED",
+        "documentId": "CC-FR-2026-007731-01",
+        "extractionJobId": "c41e7a90-2b6d-4f83-a5e1-0d9c3b8f6e27",
+        "segmentId": "7a30d5b2-6c18-5e94-b2f7-31a8c4e90d65",
+        "extractedFieldName": "transportDocumentRef",
+        "sourcePage": 2,
+        "confidence": 0.6,
+        "originalValue": "CMR-FR-2026-BL-0331O",
+        "changedAt": "2026-12-08T10:50:00Z",
+        "changedByUserId": "user-0021-fictional"
+      }
+    ]
+  },
+  "specifiedConsignment": {
+    "consignorParty": {
+      "name": "Pecheries du Nord SA",
+      "postalAddress": {
+        "lineOne": "12 Quai des Pecheurs",
+        "cityName": "Boulogne-sur-Mer",
+        "postcodeCode": "62200",
+        "countryId": "FR"
+      },
+      "definedContact": [
+        {
+          "personName": "Claire Dupont",
+          "emailURIUniversalCommunication": "export@pecheriesdunord.example",
+          "telephoneUniversalCommunication": "+33 3 00 00 00 21"
+        }
+      ]
+    },
+    "importer": {
+      "identifier": "GB222333444000",
+      "urlId": "https://traces-codelists.ec.europa.eu/eori_number",
+      "name": "New England Seafood International Ltd",
+      "postalAddress": {
+        "lineOne": "Genesis Way",
+        "cityName": "Healing, Grimsby",
+        "postcodeCode": "DN37 9TU",
+        "countryId": "GB"
+      },
+      "definedContact": [
+        {
+          "personName": "Jamie Example",
+          "emailURIUniversalCommunication": "imports@nesi.example",
+          "telephoneUniversalCommunication": "+44 1472 000000"
+        }
+      ]
+    },
+    "landingType": "OTHER",
+    "landingDate": "2026-12-01",
+    "landingLocation": {
+      "identifier": "FRBOL",
+      "urlId": "https://service.unece.org/locode/",
+      "name": "Boulogne-sur-Mer",
+      "postalAddress": {
+        "countryId": "FR"
+      }
+    },
+    "exportCountry": {
+      "code": {
+        "value": "FR"
+      }
+    },
+    "exportRegion": "EUROPE",
+    "unloadingBaseportLocation": {
+      "identifier": "GBDVR",
+      "urlId": "https://service.unece.org/locode/",
+      "name": "DOVER"
+    },
+    "borderControlPostLocation": {
+      "identifier": "SEVINGTON-BCP",
+      "name": "Sevington BCP"
+    },
+    "mainCarriageLogisticsTransportMovement": [
+      {
+        "identifier": "AB12CDE",
+        "urlId": "https://refdata.tbc.defra.gov.uk/road_vehicle_registration",
+        "modeCode": 3,
+        "transportContractRelatedReferencedDocument": [
+          {
+            "identifier": "CMR-FR-2026-BL-03310"
+          }
+        ],
+        "arrivalEvent": [
+          {
+            "scheduledOccurrenceDateTime": "2026-12-18T14:30:00Z",
+            "occurrenceLogisticsLocation": {
+              "identifier": "GBDVR",
+              "urlId": "https://service.unece.org/locode/",
+              "name": "DOVER"
+            }
+          }
+        ]
+      }
+    ],
+    "utilizedLogisticsTransportEquipment": [
+      {
+        "identifier": "FR XY-204-ZT"
+      }
+    ],
+    "includedConsignmentItem": [
+      {
+        "includedTradeLineItem": [
+          {
+            "sequenceNumeric": 1,
+            "description": [
+              "Cod, fresh or chilled"
+            ],
+            "scientificName": "Gadus morhua",
+            "typeCode": "COD",
+            "urlId": "https://refdata.tbc.defra.gov.uk/gbn-fis-species",
+            "commonName": "Atlantic cod",
+            "netWeight": {
+              "value": "3000",
+              "unitCode": "KGM"
+            },
+            "netFisheryProductWeight": {
+              "value": "2950",
+              "unitCode": "KGM"
+            },
+            "applicableClassification": [
+              {
+                "systemId": "CN",
+                "classCode": {
+                  "value": "03025110",
+                  "urlId": "https://traces-codelists.ec.europa.eu/cn"
+                }
+              }
+            ]
+          },
+          {
+            "sequenceNumeric": 2,
+            "description": [
+              "Haddock, fresh or chilled"
+            ],
+            "scientificName": "Melanogrammus aeglefinus",
+            "typeCode": "HAD",
+            "urlId": "https://refdata.tbc.defra.gov.uk/gbn-fis-species",
+            "commonName": "Haddock",
+            "netWeight": {
+              "value": "1500",
+              "unitCode": "KGM"
+            },
+            "netFisheryProductWeight": {
+              "value": "1470",
+              "unitCode": "KGM"
+            },
+            "applicableClassification": [
+              {
+                "systemId": "CN",
+                "classCode": {
+                  "value": "03025200",
+                  "urlId": "https://traces-codelists.ec.europa.eu/cn"
+                }
+              }
+            ]
+          },
+          {
+            "sequenceNumeric": 3,
+            "description": [
+              "Plaice, fresh or chilled"
+            ],
+            "scientificName": "Pleuronectes platessa",
+            "typeCode": "PLE",
+            "urlId": "https://refdata.tbc.defra.gov.uk/gbn-fis-species",
+            "commonName": "European plaice",
+            "netWeight": {
+              "value": "900",
+              "unitCode": "KGM"
+            },
+            "applicableClassification": [
+              {
+                "systemId": "CN",
+                "classCode": {
+                  "value": "03022200",
+                  "urlId": "https://traces-codelists.ec.europa.eu/cn"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,6 +1,6 @@
 # API & Routes
 
-The [notification API](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/java/uk/gov/defra/trade/imports/fish/be/controller/NotificationController.java) creates, reads and partially updates fish import notification drafts. It does not expose list, delete or submit routes. The [notification draft API contract](notification-api.md) records the detailed field rules and design decisions.
+The [notification API](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/java/uk/gov/defra/trade/imports/fish/be/controller/NotificationController.java) creates, reads and partially updates fish import notification drafts, and returns them as [GBN-FIS profile](gbn-fis-profile.md) payloads. It does not expose list, delete or submit routes. The [notification draft API contract](notification-api.md) records the detailed field rules and design decisions.
 
 The local base URL is `http://localhost:8085`. Swagger UI is at `/swagger-ui.html`, and the OpenAPI definition is at `/v3/api-docs`. Send `application/json` for POST and PATCH; `application/merge-patch+json` is not accepted. Successful responses return JSON. See [Error Handling](error-handling.md) for error response bodies and [Monitoring & Observability](monitoring.md#actuator-endpoints) for Actuator routes.
 
@@ -8,11 +8,12 @@ The controller does not authenticate callers or check organisation membership. O
 
 ## Routes
 
-|       Method and path       |                     Success                     |                                                        Input and domain errors                                                         |
-|-----------------------------|-------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------|
-| `POST /notifications`       | `201 Created` on first save, `200 OK` on replay | `400` invalid request, `409` conflicting reuse of the key                                                                              |
-| `GET /notifications/{id}`   | `200 OK` with the current notification          | `400` invalid ID, `404` notification not found                                                                                         |
-| `PATCH /notifications/{id}` | `200 OK` with the updated notification          | `400` invalid request, `404` notification not found, `409` organisation or status mismatch, `503` commodity reference data unavailable |
+|          Method and path          |                           Success                           |                                                        Input and domain errors                                                         |
+|-----------------------------------|-------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------|
+| `POST /notifications`             | `201 Created` on first save, `200 OK` on replay             | `400` invalid request, `409` conflicting reuse of the key                                                                              |
+| `GET /notifications/{id}`         | `200 OK` with the current notification                      | `400` invalid ID, `404` notification not found                                                                                         |
+| `GET /notifications/{id}/payload` | `200 OK` with the notification as a GBN-FIS profile payload | `400` invalid ID, `404` notification not found                                                                                         |
+| `PATCH /notifications/{id}`       | `200 OK` with the updated notification                      | `400` invalid request, `404` notification not found, `409` organisation or status mismatch, `503` commodity reference data unavailable |
 
 There is no `PUT /notifications/{id}` route; Spring returns `405 Method Not Allowed` for it.
 
@@ -56,7 +57,7 @@ Example `201 Created` response body:
 ```json
 {
   "id": "550e8400-e29b-41d4-a716-446655440000",
-  "reference": "GBN-FIS-26-AXN04",
+  "reference": "GBN-FIS-26-AXN04J",
   "organisationId": "importer-123",
   "status": "DRAFT",
   "createdAt": "2026-11-16T16:00:00.123Z",
@@ -92,7 +93,7 @@ Example `200 OK` response body:
 ```json
 {
   "id": "550e8400-e29b-41d4-a716-446655440000",
-  "reference": "GBN-FIS-26-AXN04",
+  "reference": "GBN-FIS-26-AXN04J",
   "organisationId": "importer-123",
   "status": "DRAFT",
   "createdAt": "2026-11-16T16:00:00.123Z",

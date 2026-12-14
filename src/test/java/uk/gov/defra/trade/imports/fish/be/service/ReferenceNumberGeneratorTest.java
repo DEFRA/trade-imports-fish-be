@@ -13,18 +13,18 @@ import org.junit.jupiter.api.Test;
 
 class ReferenceNumberGeneratorTest {
     @Test
-    void generatesExactFishReferenceWithFiveCharacterSuffix() {
+    void generatesExactFishReferenceWithSixCrockfordCharacters() {
         SecureRandom random = mock(SecureRandom.class);
-        when(random.nextInt(anyInt())).thenReturn(10, 33, 23, 0, 4);
+        when(random.nextInt(anyInt())).thenReturn(10, 31, 21, 0, 4, 18);
         var generator = new ReferenceNumberGenerator(
             Clock.fixed(Instant.parse("2025-12-31T23:59:59Z"), ZoneOffset.UTC), random);
-        assertThat(generator.generate()).isEqualTo("GBN-FIS-25-AXN04");
+        assertThat(generator.generate()).isEqualTo("GBN-FIS-25-AZN04J");
     }
 
     @Test
     void newUtcYearIsUsedAtCreation() {
         var generator = new ReferenceNumberGenerator(
             Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC), new SecureRandom());
-        assertThat(generator.generate()).matches("^GBN-FIS-26-[0-9A-Z]{5}$");
+        assertThat(generator.generate()).matches("^GBN-FIS-26-[0-9A-HJKMNP-TV-Z]{6}$");
     }
 }

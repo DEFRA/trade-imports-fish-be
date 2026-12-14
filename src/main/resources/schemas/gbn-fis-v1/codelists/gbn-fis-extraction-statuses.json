@@ -1,0 +1,27 @@
+{
+  "$id": "https://refdata.tbc.defra.gov.uk/gbn-fis-extraction-statuses",
+  "title": "GBN-FIS extraction statuses",
+  "description": "Values for status in the GBN-FIS profile. This file is the working source of truth in the absence of a live Defra reference-data service; when that service goes live at https://refdata.tbc.defra.gov.uk/, this file is retired and the URL stays the same.",
+  "values": [
+    {
+      "code": "PENDING",
+      "label": "Pending",
+      "description": "Sent for reading."
+    },
+    {
+      "code": "COMPLETED",
+      "label": "Completed",
+      "description": "Suggestions are available."
+    },
+    {
+      "code": "SKIPPED",
+      "label": "Skipped",
+      "description": "Not read."
+    },
+    {
+      "code": "FAILED",
+      "label": "Failed",
+      "description": "Reading failed. The user enters the details by hand."
+    }
+  ]
+}
