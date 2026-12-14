@@ -334,7 +334,7 @@ class NotificationServiceTest {
     }
 
     private SaveNotificationRequest request(String organisationId, TransportMode mode) {
-        return new SaveNotificationRequest(organisationId, new SaveNotificationRequest.NotificationFields(
+        return new SaveNotificationRequest(organisationId, null, new SaveNotificationRequest.NotificationFields(
             new SaveNotificationRequest.TransportFields(mode)));
     }
 }

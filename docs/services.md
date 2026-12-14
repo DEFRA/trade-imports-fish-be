@@ -4,7 +4,7 @@
 
 ## MongoDB persistence
 
-[`Notification`](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/java/uk/gov/defra/trade/imports/fish/be/domain/Notification.java) maps to the `notifications` collection. The canonical journey UUID is stored as the string `_id`; it is not a MongoDB ObjectId. `reference` has a unique index, created automatically with the default [MongoDB configuration](configuration.md#mongodb). `DRAFT` is the only implemented status.
+[`NotificationAggregate`](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/java/uk/gov/defra/trade/imports/fish/be/domain/NotificationAggregate.java) maps to the `notifications` collection. The canonical journey UUID is stored as the string `_id`; it is not a MongoDB ObjectId. `reference` has a unique index, created automatically with the default [MongoDB configuration](configuration.md#mongodb). A record stays `DRAFT` until [submission](notification-api.md#submission-fisb-67) succeeds.
 
 `createdAt` is set from the application clock in UTC at millisecond precision, and `updatedAt` starts at the same instant. Notification content is stored in the nested `notification` field, using the same paths as the API JSON.
 
@@ -18,7 +18,7 @@ The service looks up the key before inserting. On a new draft it allocates a `GB
 
 On a duplicate key during insert, the service looks up the notification ID again so concurrent requests using the same key are resolved against the winning insert. If there is no matching ID and the generated reference is already taken, it tries another reference, with at most five insert attempts in total. Other duplicate-key failures propagate; exhausting reference attempts raises an internal error.
 
-For a replay, the service checks that the stored status is `DRAFT` and that the request's organisation and transport mode match the stored organisation and `creationRequest`; otherwise it returns a conflict. It builds the response from `creationRequest`, so the notification content contains only the original transport mode, and sets both response timestamps to `createdAt`. It does not change the stored document. A stored draft without `creationRequest` raises an internal error.
+For a replay, the service checks that the stored status is `DRAFT` and that the request's organisation, immutable `createdBy` and transport mode match the first save; otherwise it returns a conflict. It reconstructs the original response, with the original transport mode and both timestamps set to `createdAt`. It does not change the stored document. A stored draft without `creationRequest` raises an internal error.
 
 ## Atomic updates
 
@@ -37,4 +37,4 @@ The [notification integration tests](https://github.com/DEFRA/trade-imports-fish
 
 ## JSON schema resources
 
-The [aggregate schema](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/resources/schemas/fis-notification-aggregate.schema.json) and [submission schema](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/resources/schemas/fis-notification-submitted.schema.json) describe a broader notification model. They are not used to validate the current draft request or MongoDB document. The implemented API accepts the smaller draft payload described in [Request validation](api.md#request-validation).
+The [aggregate schema](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/resources/schemas/fis-notification-aggregate.schema.json) describes canonical notification JSON. Draft writes accept the smaller payload described in [Request validation](api.md#request-validation). Submission validates the proposed canonical record, not the raw MongoDB document, against the [submitted schema](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/resources/schemas/fis-notification-submitted.schema.json), which includes the aggregate rules.

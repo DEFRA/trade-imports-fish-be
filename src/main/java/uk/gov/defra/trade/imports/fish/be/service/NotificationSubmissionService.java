@@ -64,6 +64,10 @@ public class NotificationSubmissionService {
             || draft.version() != request.concurrencyToken()) {
             throw new ConflictException("Only the reviewed draft belonging to the same organisation can be submitted");
         }
+        boolean agentSubmission = request.agentName() != null;
+        if (agentSubmission != isAgentDraft(draft)) {
+            throw new ConflictException("Submission capacity must match the capacity recorded when the draft was created");
+        }
         validateDeclaration(request.declaration());
 
         var submittedAt = clock.instant().truncatedTo(ChronoUnit.MILLIS);
@@ -74,7 +78,8 @@ public class NotificationSubmissionService {
             "statements", statements);
         var query = NotificationService.ownedDraft(id, request.organisationId())
             .addCriteria(Criteria.where("concurrencyToken").is(draft.getConcurrencyToken()));
-        draft.setNotification(draft.getNotification().withDeclaration(declaration));
+        var notification = draft.getNotification().withDeclaration(declaration);
+        draft.setNotification(agentSubmission ? notification.withSubmittingAgent(request.agentName()) : notification);
         draft.setConcurrencyToken(Math.incrementExact(draft.version()));
         draft.setStatus(NotificationStatus.SUBMITTED);
         draft.setSubmittedAt(submittedAt);
@@ -94,6 +99,10 @@ public class NotificationSubmissionService {
             .set("status", draft.getStatus())
             .set("submittedAt", submittedAt)
             .set("updatedAt", submittedAt);
+        if (agentSubmission) {
+            update.set("notification.agent", draft.getNotification().agent())
+                .set("notification.responsibleParty", draft.getNotification().responsibleParty());
+        }
         var saved = mongoTemplate.findAndModify(query, update, FindAndModifyOptions.options().returnNew(true),
             NotificationAggregate.class);
         if (saved == null) {
@@ -116,14 +125,21 @@ public class NotificationSubmissionService {
         List<Map<String, Object>> statements) {
         if (current == null || current.getStatus() != NotificationStatus.SUBMITTED || current.getSubmittedAt() == null
             || !current.getOrganisationId().equals(request.organisationId())
-            || current.version() - 1 != request.concurrencyToken()) {
+            || current.version() - 1 != request.concurrencyToken()
+            || (request.agentName() != null) != isAgentDraft(current)) {
             return false;
         }
         var saved = current.getNotification().declaration();
         return saved != null
+            && (request.agentName() == null || (current.getNotification().agent() != null
+                && request.agentName().equals(current.getNotification().agent().get("name"))))
             && request.acceptedByUserId().equals(saved.get("acceptedByUserId"))
             && request.declaration().optionVersion().equals(saved.get("optionVersion"))
             && statements.equals(saved.get("statements"));
+    }
+
+    private boolean isAgentDraft(NotificationAggregate draft) {
+        return draft.getCreatedBy() != null && "AGENT".equals(draft.getCreatedBy().get("actingAs"));
     }
 
     private List<Map<String, Object>> canonicalStatements(SubmitNotificationRequest.Declaration declaration) {

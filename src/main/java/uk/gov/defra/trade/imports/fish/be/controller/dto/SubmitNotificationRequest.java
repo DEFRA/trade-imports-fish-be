@@ -10,6 +10,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.PositiveOrZero;
 import java.io.IOException;
 import java.util.List;
@@ -18,7 +19,8 @@ public record SubmitNotificationRequest(
     @NotBlank @JsonDeserialize(using = StrictStringDeserializer.class) String organisationId,
     @NotBlank @JsonDeserialize(using = StrictStringDeserializer.class) String acceptedByUserId,
     @NotNull @PositiveOrZero @JsonDeserialize(using = StrictIntegerDeserializer.class) Integer concurrencyToken,
-    @Valid @NotNull Declaration declaration
+    @Valid @NotNull Declaration declaration,
+    @Pattern(regexp = "(?s).*\\S.*") @JsonDeserialize(using = StrictStringDeserializer.class) String agentName
 ) {
     public record Declaration(
         @NotBlank @JsonDeserialize(using = StrictStringDeserializer.class) String optionVersion,

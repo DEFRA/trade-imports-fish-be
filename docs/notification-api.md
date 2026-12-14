@@ -1,6 +1,6 @@
 # Notification draft API contract
 
-This document records the backend API contract for transport, arrival, country-of-export and commodity details. The POST/GET/PATCH contract is implemented; frontend integration and shared-environment deployment remain separate work.
+This document records the backend API contract for draft details and submission. For the completed declaration flow, see [Submission](#submission-fisb-67).
 
 ## Investigated baseline
 
@@ -64,9 +64,10 @@ Writes use `Content-Type: application/json`; successes use `application/json`. T
 }
 ```
 
-Only those fields are accepted at their respective levels in this POST request:
+The POST request accepts these fields:
 
 - `organisationId`: required, a non-blank JSON string. On PATCH it is an ownership assertion, never an editable field.
+- `createdBy`: optional creation-only metadata. It contains a non-blank `userId` and `actingAs` equal to `IMPORTER` or `AGENT`. The frontend supplies it from the authenticated agent session on first save, not from form fields. It is returned unchanged and must match on a creation replay.
 - `notification`: required, a non-null object.
 - `notification.transport`: required, a non-null object.
 - `notification.transport.mode`: required, a non-null string equal to one of the three canonical values, case-sensitive.
@@ -392,22 +393,24 @@ The bundled `src/main/resources/reference-data/commodities.json` seed retains th
 
 ## Submission (FISB-67)
 
-`POST /notifications/{id}/submit` submits an existing draft. It does not create or patch the draft's answers. The JSON body contains `organisationId`, `acceptedByUserId`, the integer `concurrencyToken` returned for the version shown to the user, and `declaration`. New submissions require `"optionVersion": "v1"` and exactly one accepted statement: `{ "code": "IMPORT_NOTIFICATION_DECLARATION", "accepted": true }`. The frontend server supplies the organisation and signer from its authenticated session, not from form fields.
+`POST /notifications/{id}/submit` submits an existing draft. It does not create a draft or accept changes to its saved answers. The JSON body contains `organisationId`, `acceptedByUserId`, the integer `concurrencyToken` returned for the version shown to the user, and `declaration`. New submissions require `"optionVersion": "v1"` and exactly one accepted statement: `{ "code": "IMPORT_NOTIFICATION_DECLARATION", "accepted": true }`. The frontend server supplies the organisation and signer from its authenticated session, not from form fields.
+
+An agent submission also sends a non-blank `agentName` from the signed-in agent's organisation. The draft must belong to that organisation and have `createdBy.actingAs: AGENT` from first save. The signer may differ from the creator. Agent submissions do not require a represented importer ID, and older drafts without agent creator metadata are not backfilled.
 
 - New drafts start at version `0`. Drafts stored without a token are returned as version `0` until their next save. A successful PATCH (including an unchanged answer) and a successful submission each increment the version atomically. A creation replay still returns the original draft at version `0` while the record is a draft.
-- The backend validates the proposed canonical record against the [submitted JSON Schema](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/resources/schemas/fis-notification-submitted.schema.json), including formats. The positive declaration is an additional submission rule. There is no new time-window check on the saved expected arrival.
-- One guarded update writes `notification.declaration`, the server-set `acceptedAt` and `submittedAt`, `updatedAt`, the new version and `SUBMITTED` status. It preserves the other answers, identity and reference. No separate `receivedAt` is set in this increment. A failed operation does not record acceptance or change the draft.
+- The backend validates the proposed canonical record against the [submitted JSON Schema](../src/main/resources/schemas/fis-notification-submitted.schema.json), including the aggregate rules and formats. The positive declaration is an additional submission rule. There is no new time-window check on the saved expected arrival.
+- One guarded update writes `notification.declaration`, the server-set `acceptedAt` and `submittedAt`, `updatedAt`, the new version and `SUBMITTED` status. For agents it also writes `notification.agent.name` and `notification.responsibleParty: AGENT`. It preserves the other answers, identity and reference. No separate `receivedAt` is set in this increment. A failed operation does not change the draft.
 
 | Result | Response |
 | --- | --- |
-| Submitted, or same organisation, signer, reviewed version and declaration retried | `200` with the current canonical `SUBMITTED` record; timestamps and version do not change on replay |
+| Submitted, or same organisation, signer, reviewed version, declaration and agent name (if applicable) retried | `200` with the current canonical `SUBMITTED` record; timestamps and version do not change on replay |
 | Malformed request or unapproved declaration | `400` problem detail |
 | Notification not found | `404` problem detail |
-| Different organisation, invalid state, stale version or conflicting retry | `409` problem detail |
+| Different organisation, mismatched agent capacity, invalid state, stale version or conflicting retry | `409` problem detail |
 | Draft not ready | `422` problem detail with an `errors` map keyed by JSON Pointer (for example `/notification/commodities`), without saved answer values |
 
 `GET /notifications/{id}` reads from the primary so it returns the saved submission without waiting for secondary replication. Ordinary draft PATCH cannot edit it.
 
-The submit route is always registered and needs no submission-specific configuration. Deploy matching declaration versions in the frontend and backend. Restrict access to the deployed API to trusted callers: the route checks the organisation assertion but does not independently authenticate the signer. All backend instances must advance the draft version.
+The submit route is always registered and needs no submission-specific configuration. Deploy matching declaration versions in the frontend and backend. Restrict access to the deployed API to trusted callers: it checks the organisation and recorded capacity but does not independently authenticate the creator, signer or agent name asserted by the frontend. All backend instances must advance the draft version.
 
-The HTTP integration tests use the standard submission contract without overrides. They create drafts and save arrival, export/CHED and commodity details through the API before submitting EU and rest-of-world notifications. They check that stale versions are rejected and saved answers survive submission unchanged. Import agent rollout is out of scope.
+The HTTP integration tests use the standard submission contract without overrides. They create drafts and save arrival, export/CHED and commodity details through the API before submitting EU and rest-of-world notifications. They check that stale versions are rejected and saved answers survive submission unchanged. They also cover agent submission with a different signer from the creator, rejection of a different agency or an older draft, and retry and failure behaviour.

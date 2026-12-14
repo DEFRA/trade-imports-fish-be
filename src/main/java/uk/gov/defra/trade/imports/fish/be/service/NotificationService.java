@@ -5,6 +5,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -53,6 +54,9 @@ public class NotificationService {
             NotificationAggregate notification = new NotificationAggregate(id, referenceNumberGenerator.generate(),
                 NotificationStatus.DRAFT, request.organisationId(), createdAt, createdAt,
                 request.notification().transport().mode());
+            if (request.createdBy() != null) {
+                notification.setCreatedBy(request.createdBy().metadata());
+            }
             try {
                 NotificationAggregate saved = repository.insert(notification);
                 meterRegistry.counter("notification_created").increment();
@@ -141,6 +145,8 @@ public class NotificationService {
         if (notification.getStatus() != NotificationStatus.DRAFT
             || !notification.getOrganisationId().equals(request.organisationId())
             || !originalRequest.organisationId().equals(request.organisationId())
+            || !Objects.equals(notification.getCreatedBy(),
+                request.createdBy() == null ? null : request.createdBy().metadata())
             || originalRequest.notification().transport().mode() != request.notification().transport().mode()) {
             throw new ConflictException("Idempotency key has already been used with a different request");
         }
@@ -148,6 +154,7 @@ public class NotificationService {
         NotificationAggregate original = new NotificationAggregate(notification.getId(), notification.getReference(),
             notification.getStatus(), notification.getOrganisationId(), notification.getCreatedAt(),
             notification.getCreatedAt(), originalRequest.notification().transport().mode());
+        original.setCreatedBy(notification.getCreatedBy());
         return new CreationResult(original, false);
     }
 }

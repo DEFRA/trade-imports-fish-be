@@ -1,6 +1,7 @@
 package uk.gov.defra.trade.imports.fish.be.domain;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -27,6 +28,13 @@ public record Notification(
     public Notification withDeclaration(Map<String, Object> acceptedDeclaration) {
         return new Notification(transport, arrival, landingType, countryOfExport, exportRegion,
             ched, commodities, importer, agent, responsibleParty, exporter, documents, acceptedDeclaration);
+    }
+
+    public Notification withSubmittingAgent(String agentName) {
+        var details = agent == null ? new HashMap<String, Object>() : new HashMap<>(agent);
+        details.put("name", agentName);
+        return new Notification(transport, arrival, landingType, countryOfExport, exportRegion,
+            ched, commodities, importer, details, "AGENT", exporter, documents, declaration);
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)

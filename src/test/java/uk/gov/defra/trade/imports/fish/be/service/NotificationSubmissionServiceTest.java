@@ -57,7 +57,8 @@ class NotificationSubmissionServiceTest {
     private NotificationSubmissionService service;
     private final UUID id = UUID.randomUUID();
     private final SubmitNotificationRequest request = new SubmitNotificationRequest(ORGANISATION, SIGNER, 2,
-        new SubmitNotificationRequest.Declaration("v1", List.of(new SubmitNotificationRequest.Statement(STATEMENT, true))));
+        new SubmitNotificationRequest.Declaration("v1", List.of(new SubmitNotificationRequest.Statement(STATEMENT, true))),
+        null);
 
     @BeforeEach
     void setUp() {
