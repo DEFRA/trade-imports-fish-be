@@ -15,7 +15,7 @@ Content-Type: application/json
 {"organisationId":"importer-123","uploadId":"upload-123"}
 ```
 
-The [upload ID](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/java/uk/gov/defra/trade/imports/fish/be/controller/dto/RegisterUploadRequest.java) must contain 1 to 100 ASCII letters, digits, dots, underscores or hyphens. Registration returns `201 Created` with no body or `Location` header. It does not create a document set. A notification can have several sessions, but registering an ID already in the session collection returns `409`, even for the same notification.
+The [upload ID](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/java/uk/gov/defra/trade/imports/fish/be/controller/dto/RegisterUploadRequest.java) must contain 1 to 100 ASCII letters, digits, dots, underscores or hyphens. Registration returns `201 Created` with no body or `Location` header. It does not create a document set. A notification can have several sessions, but registering an ID already used by a session or a saved document set returns `409`, even for the same notification. A saved set still blocks registration after its upload session has been cleaned up.
 
 ## Record final upload results
 

@@ -81,6 +81,9 @@ public class DocumentService {
 
     public void register(UUID notificationId, RegisterUploadRequest request) {
         var notification = findOwnedNotification(notificationId, request.organisationId());
+        if (documentSets.existsByUploadId(request.uploadId())) {
+            throw new ConflictException("A document set already exists for the uploadId");
+        }
         try {
             uploadSessions.insert(new UploadSession(request.uploadId(), notification.getId(), clock.instant()));
         } catch (DuplicateKeyException _) {

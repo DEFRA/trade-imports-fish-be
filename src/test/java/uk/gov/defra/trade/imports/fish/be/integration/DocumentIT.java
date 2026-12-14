@@ -428,6 +428,28 @@ class DocumentIT extends IntegrationBase {
     }
 
     @Test
+    void rejectsRegistrationOfAnUploadWithASavedSetAfterSessionCleanup() throws Exception {
+        String notificationId = UUID.randomUUID().toString();
+        String otherId = UUID.randomUUID().toString();
+        String uploadId = "saved-upload-after-cleanup";
+        create(notificationId);
+        create(otherId);
+        var otherBefore = mockMvc.perform(get("/notifications/{id}", otherId))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        registerUpload(notificationId, uploadId, 201);
+        postDocumentSet(uploadId, COMPLETE_SET).andExpect(status().isCreated());
+        var sessions = mongoTemplate.getCollection("document_upload_sessions");
+        var byUploadId = new Document("_id", uploadId);
+        assertThat(sessions.deleteOne(byUploadId).getDeletedCount()).isOne();
+
+        registerUpload(otherId, uploadId, 409);
+        assertThat(sessions.countDocuments(byUploadId)).isZero();
+        postDocumentSet(uploadId, COMPLETE_SET).andExpect(status().isOk());
+        mockMvc.perform(get("/notifications/{id}", otherId))
+            .andExpect(status().isOk()).andExpect(content().json(otherBefore, JsonCompareMode.STRICT));
+    }
+
+    @Test
     void enforcesTheSessionLifetimeBeforeTtlCleanupButStillAllowsReplay() throws Exception {
         Instant registeredAt = Instant.now().truncatedTo(ChronoUnit.MILLIS);
         timeSource = () -> registeredAt;

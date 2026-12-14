@@ -9,6 +9,8 @@ import uk.gov.defra.trade.imports.fish.be.domain.DocumentSet;
 
 @ReadPreference("primary")
 public interface DocumentSetRepository extends MongoRepository<DocumentSet, ObjectId> {
+    boolean existsByUploadId(String uploadId);
+
     Optional<DocumentSet> findByUploadId(String uploadId);
 
     List<DocumentSet> findAllByNotificationReferenceNumber(String notificationReferenceNumber);
