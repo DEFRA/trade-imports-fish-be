@@ -205,9 +205,8 @@ class NotificationIT {
         body.put("organisationId", "harbourgate")
             .put("acceptedByUserId", "sam")
             .put("agentName", "Harbourgate Customs Services Ltd");
-        var missingEmail = body.deepCopy();
-        missingEmail.remove("agentEmail");
-        mockMvc.perform(submit(id, version).content(missingEmail.toString())).andExpect(status().isBadRequest());
+        var invalidEmail = body.deepCopy().put("agentEmail", "not-an-email-address");
+        mockMvc.perform(submit(id, version).content(invalidEmail.toString())).andExpect(status().isBadRequest());
         assertThat(readNotification(id, "harbourgate")).isEqualTo(draft);
 
         String submitted = mockMvc.perform(submit(id, version).content(body.toString()))
@@ -255,16 +254,25 @@ class NotificationIT {
     }
 
     @Test
-    void cannotSubmitWithoutTheOrganisationsConfirmationContact() throws Exception {
+    void submitsAndReplaysWithoutTheOrganisationsConfirmationEmail() throws Exception {
         String id = createCompleteDraft();
         var draft = readNotification(id);
         var mapper = new ObjectMapper();
         var body = (ObjectNode) mapper.readTree(submissionBody(2));
         body.withObject("/importer").put("email", "not-an-email-address");
         mockMvc.perform(submit(id, 2).content(body.toString())).andExpect(status().isBadRequest());
-        body.remove("importer");
-        mockMvc.perform(submit(id, 2).content(body.toString())).andExpect(status().isBadRequest());
         assertThat(readNotification(id)).isEqualTo(draft);
+
+        body.withObject("/importer").remove("email");
+        String submitted = mockMvc.perform(submit(id, 2).content(body.toString()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("SUBMITTED"))
+            .andExpect(jsonPath("$.notification.importer.name").value("North Quay Seafood Ltd"))
+            .andExpect(jsonPath("$.notification.importer.email").doesNotExist())
+            .andReturn().getResponse().getContentAsString();
+        String replay = mockMvc.perform(submit(id, 2).content(body.toString()))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(mapper.readTree(replay)).isEqualTo(mapper.readTree(submitted));
     }
 
     @Test

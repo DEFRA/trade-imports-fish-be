@@ -38,12 +38,12 @@ Schema-defined optional fields may be retained and returned without making them 
 
 ## HTTP contract
 
-| Operation | Endpoint | Success | Expected request/domain errors |
-| --- | --- | --- | --- |
-| First save | `POST /notifications` | `201 Created` | `400` invalid request; `409` creation-key conflict |
-| Identical creation replay | `POST /notifications` | `200 OK` | `400` invalid request; `409` creation-key conflict |
-| Read an organisation's notification | `GET /notifications/{id}` with `X-Organisation-Id` and optional `status` | `200 OK` | `400` invalid UUID/status or missing header; `404` no matching notification |
-| Save transport mode, arrival, export and/or commodity details | `PATCH /notifications/{id}` | `200 OK` | `400` invalid request; `404` missing notification; `409` ownership/state conflict; `503` commodity reference data unavailable |
+|                           Operation                           |                                 Endpoint                                 |    Success    |                                                Expected request/domain errors                                                 |
+|---------------------------------------------------------------|--------------------------------------------------------------------------|---------------|-------------------------------------------------------------------------------------------------------------------------------|
+| First save                                                    | `POST /notifications`                                                    | `201 Created` | `400` invalid request; `409` creation-key conflict                                                                            |
+| Identical creation replay                                     | `POST /notifications`                                                    | `200 OK`      | `400` invalid request; `409` creation-key conflict                                                                            |
+| Read an organisation's notification                           | `GET /notifications/{id}` with `X-Organisation-Id` and optional `status` | `200 OK`      | `400` invalid UUID/status or missing header; `404` no matching notification                                                   |
+| Save transport mode, arrival, export and/or commodity details | `PATCH /notifications/{id}`                                              | `200 OK`      | `400` invalid request; `404` missing notification; `409` ownership/state conflict; `503` commodity reference data unavailable |
 
 POST requires the existing canonical journey UUID in `Idempotency-Key`. That UUID becomes the notification ID. POST success, including replay, retains `Location: /notifications/{id}`.
 
@@ -410,24 +410,24 @@ The bundled `src/main/resources/reference-data/commodities.json` seed retains th
 }
 ```
 
-`concurrencyToken` must be the integer version shown to the signer. For a direct submission, `importer.name` and `importer.email` must be non-blank strings, with a valid email address. These are the organisation's details, not the signer's. The declaration version and sole accepted statement above are required.
+`concurrencyToken` must be the integer version shown to the signer. For a direct submission, the frontend sends the organisation's `importer.name` and `importer.email`, not the signer's details. At the API boundary, `importer` is optional; when supplied, its name must be non-blank and its email must be valid if present. The declaration version and sole accepted statement above are required.
 
-An agent submission sends non-blank `agentName` and `agentEmail` (a valid address) instead of `importer`. The draft must belong to the agency and have `createdBy.actingAs: AGENT` from first save. The signer may differ from the creator. Agent submissions do not require a represented importer ID. Older drafts without agent creator metadata are not backfilled.
+An agent submission sends a non-blank `agentName` instead of `importer`. The frontend also sends `agentEmail`, which the API validates if present. The draft must belong to the agency and have `createdBy.actingAs: AGENT` from first save. The signer may differ from the creator. Agent submissions do not require a represented importer ID. Older drafts without agent creator metadata are not backfilled.
 
 - New drafts start at version `0`. Drafts stored without a token are returned as version `0` until their next save. A successful PATCH (including an unchanged answer) and a successful submission each increment the version atomically. A creation replay still returns the original draft at version `0` while the record is a draft.
 - The backend validates the proposed canonical record against the [submitted JSON Schema](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/resources/schemas/fis-notification-submitted.schema.json), including the aggregate rules and formats. The positive declaration is an additional submission rule. There is no new time-window check on the saved expected arrival.
-- One guarded update saves the name and email under `notification.importer` for a direct submission or under `notification.agent` with `notification.responsibleParty: AGENT` for an agent submission. It also writes the declaration, server-set acceptance and submission times, `updatedAt`, incremented version and `SUBMITTED` status. It preserves other party fields, answers, identity and reference. A failed operation does not record acceptance or change the draft. No email is sent by this operation.
+- One guarded update saves the supplied contact under `notification.importer` for a direct submission or under `notification.agent` with `notification.responsibleParty: AGENT` for an agent submission. It also writes the declaration, server-set acceptance and submission times, `updatedAt`, incremented version and `SUBMITTED` status. It preserves any party fields not supplied, as well as other answers, identity and reference. A failed operation does not record acceptance or change the draft. No email is sent by this operation.
 
-| Result | Response |
-| --- | --- |
-| Submitted, or same organisation, capacity, contact, signer, reviewed version and declaration retried | `200` with the canonical `SUBMITTED` record; contact, timestamps and version do not change on replay |
-| Malformed request or unapproved declaration | `400` problem detail |
-| Notification not found | `404` problem detail |
-| Different organisation, mismatched agent capacity, invalid state, stale version or conflicting retry | `409` problem detail |
-| Draft not ready | `422` problem detail with an `errors` map keyed by JSON Pointer (for example `/notification/commodities`), without saved answer values |
+|                                                                Result                                                                 |                                                                Response                                                                |
+|---------------------------------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------|
+| Submitted, or same organisation, capacity, signer, reviewed version and declaration retried with any supplied contact fields matching | `200` with the canonical `SUBMITTED` record; contact, timestamps and version do not change on replay                                   |
+| Malformed request or unapproved declaration                                                                                           | `400` problem detail                                                                                                                   |
+| Notification not found                                                                                                                | `404` problem detail                                                                                                                   |
+| Different organisation, mismatched agent capacity, invalid state, stale version or conflicting retry                                  | `409` problem detail                                                                                                                   |
+| Draft not ready                                                                                                                       | `422` problem detail with an `errors` map keyed by JSON Pointer (for example `/notification/commodities`), without saved answer values |
 
 `GET /notifications/{id}` reads from the primary so it returns the saved submission without waiting for secondary replication. Ordinary draft PATCH cannot edit it.
 
-Deploy matching frontend and backend versions: old callers do not send the required read header or submission contact. Older receipts remain readable without a contact; this change does not backfill older data or persist the frontend's example document list. Restrict the backend to trusted callers: it checks the asserted organisation and recorded capacity but does not independently authenticate the creator, signer or contact. The submit route is always registered and all backend instances must advance the draft version.
+Deploy matching frontend and backend versions: old callers do not send the required read header. Older receipts remain readable without a contact; this change does not backfill older data or persist the frontend's example document list. Restrict the backend to trusted callers: it checks the asserted organisation and recorded capacity but does not independently authenticate the creator, signer or contact. The submit route is always registered and all backend instances must advance the draft version.
 
 The HTTP integration tests use the standard submission contract without overrides. They create drafts and save arrival, export/CHED and commodity details through the API before submitting EU and rest-of-world notifications. They check that stale versions are rejected and saved answers survive submission unchanged. They also cover agent submission with a different signer from the creator, rejection of a different agency or an older draft, and retry and failure behaviour.

@@ -26,16 +26,16 @@ public record SubmitNotificationRequest(
     @Pattern(regexp = "(?s).*\\S.*") @JsonDeserialize(using = StrictStringDeserializer.class) String agentName,
     @Email @Pattern(regexp = "(?s).*\\S.*") @JsonDeserialize(using = StrictStringDeserializer.class) String agentEmail
 ) {
-    @AssertTrue(message = "Supply importer contact or both agentName and agentEmail, not both")
+    @AssertTrue(message = "Supply only importer or agent contact; agentEmail requires agentName")
     public boolean isSubmittingContactValid() {
         return agentName == null
-            ? importer != null && agentEmail == null
-            : importer == null && agentEmail != null;
+            ? agentEmail == null
+            : importer == null;
     }
 
     public record Importer(
         @NotBlank @JsonDeserialize(using = StrictStringDeserializer.class) String name,
-        @NotBlank @Email @JsonDeserialize(using = StrictStringDeserializer.class) String email
+        @Email @Pattern(regexp = "(?s).*\\S.*") @JsonDeserialize(using = StrictStringDeserializer.class) String email
     ) {}
 
     public record Declaration(
