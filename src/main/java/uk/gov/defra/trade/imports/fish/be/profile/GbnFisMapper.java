@@ -25,6 +25,7 @@ import java.util.Map;
 import org.springframework.stereotype.Component;
 import uk.gov.defra.trade.imports.fish.be.domain.Arrival;
 import uk.gov.defra.trade.imports.fish.be.domain.Commodity;
+import uk.gov.defra.trade.imports.fish.be.domain.DocumentRef;
 import uk.gov.defra.trade.imports.fish.be.domain.ExportRegion;
 import uk.gov.defra.trade.imports.fish.be.domain.Notification;
 import uk.gov.defra.trade.imports.fish.be.domain.NotificationAggregate;
@@ -74,13 +75,15 @@ public class GbnFisMapper {
         return document;
     }
 
-    private static ObjectNode referencedDocument(Map<String, Object> stored) {
+    private static ObjectNode referencedDocument(DocumentRef stored) {
         ObjectNode document = JSON.objectNode();
-        putText(document, "typeCode", stored.get("documentType"));
+        if (stored.documentType() != null) {
+            document.put("typeCode", stored.documentType().name());
+        }
         document.put("urlId", DOCUMENT_TYPES);
-        putText(document, "identifier", stored.get("documentReference"));
-        putText(document, "documentId", stored.get("documentId"));
-        putText(document, "reviewStatus", stored.get("reviewStatus"));
+        putText(document, "identifier", stored.documentReference());
+        putText(document, "documentId", stored.documentId());
+        putText(document, "reviewStatus", stored.reviewStatus());
         return document;
     }
 

@@ -3,6 +3,8 @@ package uk.gov.defra.trade.imports.fish.be.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.http.HttpStatus;
@@ -69,32 +71,10 @@ class HealthCheckConfigIT extends IntegrationBase {
     assertThat(oldPath.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
   }
 
-  @Test
-  void infoEndpoint_notAccessible() {
-    // Production: /info endpoint is not exposed via management.endpoints.web.exposure.include
-    // Expected: 404 Not Found (endpoint does not exist in exposed endpoint set)
-    ResponseEntity<String> response = restTemplate.getForEntity("/info", String.class);
-    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
-  }
-
-  @Test
-  void metricsEndpoint_notAccessible() {
-    // Production: /metrics should NOT be exposed
-    ResponseEntity<String> response = restTemplate.getForEntity("/metrics", String.class);
-    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
-  }
-
-  @Test
-  void envEndpoint_notAccessible() {
-    // Production: /env should NOT be exposed (security risk)
-    ResponseEntity<String> response = restTemplate.getForEntity("/env", String.class);
-    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
-  }
-
-  @Test
-  void actuatorBasePath_isDisabled() {
-    // Verify base path is / not /actuator (per CDP requirements)
-    ResponseEntity<String> response = restTemplate.getForEntity("/actuator", String.class);
+  @ParameterizedTest
+  @ValueSource(strings = {"/info", "/metrics", "/env", "/actuator"})
+  void managementPath_notAccessible(String path) {
+    ResponseEntity<String> response = restTemplate.getForEntity(path, String.class);
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
   }
 }

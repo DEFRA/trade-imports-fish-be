@@ -566,7 +566,7 @@ class NotificationIT {
         var stored = mongoTemplate.getCollection("notifications").find(new org.bson.Document("_id", id)).first();
         assertThat(stored).isNotNull();
         assertThat(stored.get("createdAt")).isInstanceOf(Date.class);
-        assertThat(stored.get("updatedAt")).isEqualTo(stored.get("createdAt"));
+        assertThat(stored).containsEntry("updatedAt", stored.get("createdAt"));
         assertThat(stored.get("notification", org.bson.Document.class)
             .get("transport", org.bson.Document.class)).containsEntry("mode", "AIR_FREIGHT");
         assertThat(stored.get("creationRequest", org.bson.Document.class))

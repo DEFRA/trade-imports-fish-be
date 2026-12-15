@@ -16,6 +16,8 @@ import org.junit.jupiter.api.Test;
 import uk.gov.defra.trade.imports.fish.be.domain.Arrival;
 import uk.gov.defra.trade.imports.fish.be.domain.Ched;
 import uk.gov.defra.trade.imports.fish.be.domain.Commodity;
+import uk.gov.defra.trade.imports.fish.be.domain.DocumentRef;
+import uk.gov.defra.trade.imports.fish.be.domain.DocumentType;
 import uk.gov.defra.trade.imports.fish.be.domain.ExportRegion;
 import uk.gov.defra.trade.imports.fish.be.domain.Notification;
 import uk.gov.defra.trade.imports.fish.be.domain.NotificationAggregate;
@@ -179,8 +181,8 @@ class GbnFisMapperTest {
             "address", Map.of("addressLine1", "Genesis Way", "townOrCity", "Grimsby", "postcode", "DN37 9TU",
                 "countryCode", "GB"));
         Map<String, Object> exporter = Map.of("name", "Nordic Catch ehf", "address", Map.of("countryCode", "IS"));
-        List<Map<String, Object>> documents = List.of(Map.of("documentId", "CC-1", "documentType", "CATCH_CERTIFICATE",
-            "documentReference", "ISL 2026 CC 004417", "reviewStatus", "COMPLETE"));
+        List<DocumentRef> documents = List.of(
+            new DocumentRef("CC-1", DocumentType.CATCH_CERTIFICATE, "ISL 2026 CC 004417", "COMPLETE"));
         Map<String, Object> declaration = Map.of("optionVersion", "1", "acceptedAt", "2026-12-08T10:29:00Z",
             "statements", List.of(Map.of("code", "DECLARATION", "accepted", true)));
         return new Notification(transport, arrival, "CONTAINERISED", "IS", ExportRegion.REST_OF_WORLD,

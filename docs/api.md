@@ -1,12 +1,12 @@
 # API & Routes
 
-The [notification API](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/java/uk/gov/defra/trade/imports/fish/be/controller/NotificationController.java) creates, reads and partially updates fish import notification drafts, and returns them as [GBN-FIS profile](gbn-fis-profile.md) payloads. See the [submission contract](notification-api.md#submission-fisb-67) for `POST /notifications/{id}/submit`. The API does not expose list or delete routes.
+The [notification controller](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/java/uk/gov/defra/trade/imports/fish/be/controller/NotificationController.java) creates, reads and partially updates fish import notification drafts. It also returns them as [GBN-FIS profile](gbn-fis-profile.md) payloads and submits them (see the [submission contract](notification-api.md#submission-fisb-67)). It does not list or delete notifications. Use the [supporting documents API](document-api.md) to register an upload, record final results, list attachments or remove a file.
 
-The local base URL is `http://localhost:8085`. Swagger UI is at `/swagger-ui.html`, and the OpenAPI definition is at `/v3/api-docs`. Send `application/json` for POST and PATCH; `application/merge-patch+json` is not accepted. Successful responses return JSON. See [Error Handling](error-handling.md) for error response bodies and [Monitoring & Observability](monitoring.md#actuator-endpoints) for Actuator routes.
+The local base URL is `http://localhost:8085`. Swagger UI is at `/swagger-ui.html`, and the OpenAPI definition is at `/v3/api-docs`. Send `application/json` for POST and PATCH; `application/merge-patch+json` is not accepted. Successful notification responses return JSON. See [Error Handling](error-handling.md) for error response bodies and [Monitoring & Observability](monitoring.md#actuator-endpoints) for Actuator routes.
 
 The controller does not authenticate callers or check organisation membership. On PATCH, it checks that the organisation ID in the body matches the stored value; this is not an authorization check. GET looks up the notification by ID alone.
 
-## Routes
+## Notification routes
 
 |          Method and path          |                                                  Success                                                  |                                                        Input and domain errors                                                         |
 |-----------------------------------|-----------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------|
@@ -21,25 +21,7 @@ There is no `PUT /notifications/{id}` route; Spring returns `405 Method Not Allo
 
 POST requires the `Idempotency-Key` header. The key and the `{id}` path parameter must use the canonical `8-4-4-4-12` hexadecimal UUID format. Either case is accepted; the service uses the lowercase UUID as the notification ID.
 
-POST accepts exactly these fields:
-
-|             Field             |                                                          Accepted values                                                           |
-|-------------------------------|------------------------------------------------------------------------------------------------------------------------------------|
-| `organisationId`              | A non-blank JSON string. Numbers and booleans are not coerced to strings.                                                          |
-| `createdBy`                   | Optional first-save metadata with a non-blank string `userId` and `actingAs` of `IMPORTER`. Only the importer creates and submits. |
-| `notification.transport.mode` | `VESSEL`, `AIR_FREIGHT` or `ROAD_VEHICLE` (case-sensitive)                                                                         |
-
-PATCH requires `organisationId`, with the same rules, and a `notification` object containing at least one of these sections:
-
-|            Section             |                                                                                                             Accepted values                                                                                                              |
-|--------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `notification.transport.mode`  | As for POST                                                                                                                                                                                                                              |
-| `notification.arrival`         | All of `portOfEntry` (upper-case code matching `^[A-Z0-9-]+$`), `expectedArrivalDate` (a real `YYYY-MM-DD` date) and `expectedArrivalTime` (24-hour `HH:mm`). Read as UK local time, the arrival must exist and must not be in the past. |
-| `notification.countryOfExport` | Two upper-case letters                                                                                                                                                                                                                   |
-| `notification.ched.reference`  | `CHEDP.GB.YYYY.NNNNNNN`. Required with a country outside the EU-27; rejected with an EU-27 country or without `countryOfExport`.                                                                                                         |
-| `notification.commodities`     | A non-empty list. See [Commodity details](notification-api.md#commodity-details) for item validation and reference-data behavior.                                                                                                        |
-
-Unknown fields are rejected at every level. This includes the legacy flat `transportMethod` field and server-owned fields such as `id`, `status`, timestamps, `exportRegion`, `arrival.expectedArrivalAt` and `arrival.borderControlPost`. PATCH also rejects explicit `null` sections. Numeric enum values and trailing content after the JSON object are rejected. The [controller tests](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/test/java/uk/gov/defra/trade/imports/fish/be/controller/NotificationControllerTest.java) cover these cases.
+See the [notification draft API contract](notification-api.md#request-and-response-fields) for the accepted POST and PATCH fields and the [controller tests](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/test/java/uk/gov/defra/trade/imports/fish/be/controller/NotificationControllerTest.java) for invalid requests.
 
 ### Create or replay a draft
 
@@ -73,13 +55,9 @@ Example `201 Created` response body:
 
 ### Update and read a draft
 
-PATCH is a partial update. It is not an upsert and not RFC JSON Merge Patch. For a `DRAFT` with a matching organisation ID, it saves only the supplied sections in one atomic update and refreshes `updatedAt`. Omitted sections and fields are preserved. The server also derives some fields:
+PATCH is a partial update, not an upsert or RFC JSON Merge Patch. It returns the full current notification and refreshes `updatedAt` even when the supplied values are unchanged. [Core Services](services.md#atomic-updates) describes the atomic MongoDB update.
 
-- An arrival replaces the port of entry, date and time, and adds `expectedArrivalAt`, the UK local date and time converted to UTC. A stored `borderControlPost` is preserved.
-- A country of export adds `exportRegion`: `EU` for an EU-27 country and `REST_OF_WORLD` otherwise. A `REST_OF_WORLD` country saves the CHED reference; an `EU` country removes any stored `ched`.
-- A transport mode change does not clear other stored transport fields.
-
-Repeating the same PATCH still performs an update. The response is the full current notification. [Core Services](services.md#atomic-updates) describes the MongoDB update.
+This example combines [arrival](notification-api.md#arrival-details) and [export details](notification-api.md#country-of-export-and-ched-reference). Use a future arrival date when running it. A [commodity list](notification-api.md#commodity-details) can be saved separately or in the same request.
 
 ```bash
 curl -i -X PATCH "http://localhost:8085/notifications/$ID" \

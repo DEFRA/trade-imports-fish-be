@@ -87,6 +87,15 @@ public class NotificationService {
         throw new IllegalStateException("Unable to allocate a unique notification reference");
     }
 
+    /** Any notification by ID, from the primary; callers check ownership themselves. */
+    public NotificationAggregate findById(UUID id) {
+        var notification = mongoTemplate.findOne(primaryById(id), NotificationAggregate.class);
+        if (notification == null) {
+            throw new NotFoundException("Notification not found with id: " + id);
+        }
+        return notification;
+    }
+
     public NotificationAggregate findById(UUID id, String organisationId, NotificationStatus status) {
         var query = primaryById(id).addCriteria(Criteria.where("organisationId").is(organisationId));
         if (status != null) {

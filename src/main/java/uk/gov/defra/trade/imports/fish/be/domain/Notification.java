@@ -15,7 +15,7 @@ public record Notification(
     List<Commodity> commodities,
     Map<String, Object> importer,
     Map<String, Object> exporter,
-    List<Map<String, Object>> documents,
+    List<DocumentRef> documents,
     Map<String, Object> declaration
 ) {
     public Notification(Transport transport) {
