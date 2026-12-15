@@ -19,11 +19,13 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import uk.gov.defra.trade.imports.fish.be.controller.dto.NotificationResponse;
 import uk.gov.defra.trade.imports.fish.be.controller.dto.PatchNotificationRequest;
 import uk.gov.defra.trade.imports.fish.be.controller.dto.SaveNotificationRequest;
+import uk.gov.defra.trade.imports.fish.be.domain.NotificationStatus;
 import uk.gov.defra.trade.imports.fish.be.service.NotificationService;
 
 @RestController
@@ -50,21 +52,23 @@ public class NotificationController {
     }
 
     @GetMapping("/{id}")
-    @Operation(summary = "Get a notification")
+    @Operation(summary = "Get the owning organisation's notification, optionally restricted to a status")
     @ApiResponse(responseCode = "404", description = "Notification not found")
     @Timed("controller.getNotification.time")
-    public NotificationResponse findById(@PathVariable UUID id) {
-        return NotificationResponse.from(service.findById(id));
+    public NotificationResponse findById(@PathVariable UUID id, @RequestHeader("X-Organisation-Id") String organisationId,
+        @RequestParam(required = false) NotificationStatus status) {
+        return NotificationResponse.from(service.findById(id, organisationId, status));
     }
 
     @GetMapping(value = "/{id}/payload", produces = MediaType.APPLICATION_JSON_VALUE)
-    @Operation(summary = "Get a notification as a GBN-FIS profile payload",
+    @Operation(summary = "Get the owning organisation's notification as a GBN-FIS profile payload",
         description = "The notification in the GBN-FIS profile shape, version 1 (UN/CEFACT-based UNVTD profile). "
             + "Built from the stored notification on each call; the payload is valid against gbn-fis-v1.schema.json.")
     @ApiResponse(responseCode = "404", description = "Notification not found")
     @Timed("controller.getNotificationPayload.time")
-    public ObjectNode findPayloadById(@PathVariable UUID id) {
-        return service.findPayloadById(id);
+    public ObjectNode findPayloadById(@PathVariable UUID id,
+        @RequestHeader("X-Organisation-Id") String organisationId) {
+        return service.findPayloadById(id, organisationId);
     }
 
     @PatchMapping(value = "/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)

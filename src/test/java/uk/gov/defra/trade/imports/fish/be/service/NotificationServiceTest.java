@@ -394,7 +394,7 @@ class NotificationServiceTest {
     void findsThePayloadInTheProfileShape() {
         when(mongoTemplate.findOne(any(Query.class), org.mockito.ArgumentMatchers.eq(NotificationAggregate.class)))
             .thenReturn(notificationAggregate());
-        var payload = service.findPayloadById(id);
+        var payload = service.findPayloadById(id, "importer");
         assertThat(payload.path("$type").asText()).isEqualTo("gbn-fis");
         assertThat(payload.at("/exchangedDocument/identifier").asText()).isEqualTo("GBN-FIS-26-AXN04J");
         assertThat(PROFILE_VALIDATOR.draftViolations(payload)).isEmpty();

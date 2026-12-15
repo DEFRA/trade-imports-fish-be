@@ -23,8 +23,12 @@ public record Notification(
     }
 
     public Notification withDeclaration(Map<String, Object> acceptedDeclaration) {
+        return withSubmission(importer, acceptedDeclaration);
+    }
+
+    public Notification withSubmission(Map<String, Object> capturedImporter, Map<String, Object> acceptedDeclaration) {
         return new Notification(transport, arrival, landingType, countryOfExport, exportRegion,
-            ched, commodities, importer, exporter, documents, acceptedDeclaration);
+            ched, commodities, capturedImporter, exporter, documents, acceptedDeclaration);
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)

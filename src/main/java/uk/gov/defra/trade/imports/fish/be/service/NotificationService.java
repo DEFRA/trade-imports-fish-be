@@ -87,17 +87,21 @@ public class NotificationService {
         throw new IllegalStateException("Unable to allocate a unique notification reference");
     }
 
-    public NotificationAggregate findById(UUID id) {
-        var notification = mongoTemplate.findOne(primaryById(id), NotificationAggregate.class);
+    public NotificationAggregate findById(UUID id, String organisationId, NotificationStatus status) {
+        var query = primaryById(id).addCriteria(Criteria.where("organisationId").is(organisationId));
+        if (status != null) {
+            query.addCriteria(Criteria.where("status").is(status));
+        }
+        var notification = mongoTemplate.findOne(query, NotificationAggregate.class);
         if (notification == null) {
             throw new NotFoundException("Notification not found with id: " + id);
         }
         return notification;
     }
 
-    /** The notification in the GBN-FIS profile shape (version 1). */
-    public ObjectNode findPayloadById(UUID id) {
-        return profileMapper.toPayload(findById(id));
+    /** The organisation's notification in the GBN-FIS profile shape (version 1). */
+    public ObjectNode findPayloadById(UUID id, String organisationId) {
+        return profileMapper.toPayload(findById(id, organisationId, null));
     }
 
     public NotificationAggregate update(UUID id, PatchNotificationRequest request) {
