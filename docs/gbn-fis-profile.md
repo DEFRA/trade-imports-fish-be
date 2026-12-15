@@ -6,12 +6,12 @@ The service stores notifications in its own model, the `notification` object in 
 
 ## When the mapper runs
 
-|              Moment               |                                                                                            What happens                                                                                            |
-|-----------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `POST /notifications`             | The new draft is mapped and checked against `gbn-fis-v1.schema.json` before it is inserted.                                                                                                        |
-| `PATCH /notifications/{id}`       | The stored draft is read with the same organisation and `DRAFT` guard as the update. The patch is applied in memory, the result is mapped and checked, and only then is the atomic update written. |
-| `GET /notifications/{id}/payload` | Returns the payload, built on each call. It is not stored.                                                                                                                                         |
-| Submission (not built yet)        | `GbnFisPayloadValidator.submittedViolations` applies `gbn-fis-v1.submitted.schema.json`.                                                                                                           |
+|              Moment               |                                                                                                  What happens                                                                                                  |
+|-----------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `POST /notifications`             | The new draft is mapped and checked against `gbn-fis-v1.schema.json` before it is inserted.                                                                                                                    |
+| `PATCH /notifications/{id}`       | The stored draft is read with the same organisation and `DRAFT` guard as the update. The patch is applied in memory, the result is mapped and checked, and only then is the atomic update written.             |
+| `GET /notifications/{id}/payload` | Returns the payload of the organisation's notification (`X-Organisation-Id` required), built on each call. It is not stored.                                                                                   |
+| `POST /notifications/{id}/submit` | The proposed submitted record is mapped and checked against `gbn-fis-v1.submitted.schema.json`. A failure returns `422`, with an `errors` map keyed by JSON pointers into the payload, and nothing is written. |
 
 Request validation still rejects bad input with `400`. A payload that fails the profile check is a server fault: the change is not written and the response is `500`. The log lists the violations as JSON pointers.
 
@@ -21,6 +21,7 @@ Request validation still rejects bad input with `400`. A payload that fails the 
 |--------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `reference` (record)                                         | `exchangedDocument.identifier`                                                                                                                                                                                                                                                          |
 | `status` (record)                                            | `exchangedDocument.notificationStatusCode`                                                                                                                                                                                                                                              |
+| `submittedAt` (record)                                       | `exchangedDocument.issueDateTime`                                                                                                                                                                                                                                                       |
 | `transport.mode`                                             | `specifiedConsignment.mainCarriageLogisticsTransportMovement[0].modeCode`: 1 vessel, 3 road, 4 air (UN/ECE Recommendation 19)                                                                                                                                                           |
 | `transport.imoNumber`, `vehicleRegistration`, `flightNumber` | Movement `identifier` for the mode, with `urlId` `ship_imo_number`, `road_vehicle_registration` or `airplane_flight_number`                                                                                                                                                             |
 | `transport.vesselName`                                       | Movement `vesselName`                                                                                                                                                                                                                                                                   |
@@ -44,7 +45,7 @@ Not mapped: the commodity totals (the profile carries weights per species line),
 
 ## Gaps before submission
 
-The submitted schema requires data the service does not capture yet: the catch landing date and location, the port of entry name, `issueDateTime`, and the importer's and exporter's details. These come with the submission story. Port codes such as `FELIXSTOWE` are not UN/LOCODEs, so the payload gives no `urlId` for them.
+The submitted schema requires data the service does not capture yet: the catch landing date and location, the port of entry name, the importer's EORI and address, and the exporter's name and country. Until then every submission returns `422`. The importer's name and email are captured at submission, and `issueDateTime` comes from `submittedAt`. Port codes such as `FELIXSTOWE` are not UN/LOCODEs, so the payload gives no `urlId` for them.
 
 ## Updating the profile
 
