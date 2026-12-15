@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.jayway.jsonpath.JsonPath;
@@ -22,6 +23,7 @@ import java.time.ZoneOffset;
 import java.util.Date;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executors;
 import java.util.stream.Stream;
 import org.assertj.core.api.SoftAssertions;
 import org.bson.Document;
@@ -31,6 +33,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -46,6 +49,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.testcontainers.containers.MongoDBContainer;
 import org.testcontainers.utility.DockerImageName;
 
@@ -132,6 +136,144 @@ class NotificationIT {
         Clock fixedClock() {
             return Clock.fixed(Instant.parse("2026-11-01T00:00:00Z"), ZoneOffset.UTC);
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"FR", "IS"})
+    void aCompleteDraftDoesNotYetMeetTheGbnFisSubmittedSchema(String country) throws Exception {
+        String id = createCompleteDraft(country);
+        var draft = readNotification(id);
+        assertThat(draft.path("concurrencyToken").intValue()).isEqualTo(2);
+
+        mockMvc.perform(submit(id, 1)).andExpect(status().isConflict());
+        assertThat(readNotification(id)).isEqualTo(draft);
+
+        // The service model does not hold the landing, the port name or the parties yet (FIS-SCH-15).
+        mockMvc.perform(submit(id, 2))
+            .andExpect(status().isUnprocessableEntity())
+            .andExpect(jsonPath("$.errors['/specifiedConsignment/landingDate']").isString())
+            .andExpect(jsonPath("$.errors['/specifiedConsignment/landingLocation']").isString())
+            .andExpect(jsonPath("$.errors['/specifiedConsignment/importer']").isString())
+            .andExpect(jsonPath("$.errors['/specifiedConsignment/consignorParty']").isString())
+            .andExpect(jsonPath("$.errors['/exchangedDocument/issueDateTime']").doesNotExist());
+        assertThat(readNotification(id)).isEqualTo(draft);
+    }
+
+    @Test
+    void reportsAChedOnAnEuropeanDraftWithoutRecordingTheDeclaration() throws Exception {
+        String id = createCompleteDraft();
+        mongoTemplate.getCollection("notifications").updateOne(new org.bson.Document("_id", id),
+            new org.bson.Document("$set", new org.bson.Document("notification.countryOfExport", "FR")
+                .append("notification.exportRegion", "EU")));
+        var draft = readNotification(id);
+
+        mockMvc.perform(submit(id, draft.path("concurrencyToken").intValue())
+                .header("x-cdp-request-id", "submit-validation-trace"))
+            .andExpect(status().isUnprocessableEntity())
+            .andExpect(jsonPath("$.errors['/exchangedDocument/referenceDocument']").isString())
+            .andExpect(jsonPath("$.traceId").value("submit-validation-trace"));
+
+        assertThat(readNotification(id)).isEqualTo(draft);
+    }
+
+    @Test
+    void rejectsMalformedOrUnapprovedDeclarationsWithoutSubmitting() throws Exception {
+        String id = createCompleteDraft();
+        var draft = readNotification(id);
+        int version = draft.path("concurrencyToken").intValue();
+        String body = submissionBody(version);
+        String[] invalidBodies = {
+            body.replace("\"accepted\":true", "\"accepted\":\"true\""),
+            body.replace("\"concurrencyToken\":" + version, "\"concurrencyToken\":" + version + ".9"),
+            body.replace("\"accepted\":true", "\"accepted\":false"),
+            body.replace("{\"code\":\"IMPORT_NOTIFICATION_DECLARATION\",\"accepted\":true}", ""),
+            body.replace("\"statements\":[", "\"statements\":[{\"code\":\"IMPORT_NOTIFICATION_DECLARATION\",\"accepted\":true},"),
+            body.replace("IMPORT_NOTIFICATION_DECLARATION", "NOT_REQUIRED"),
+            body.replace("\"v1\"", "\"unknown-version\"")
+        };
+        for (String invalid : invalidBodies) {
+            mockMvc.perform(submit(id, version).content(invalid)).andExpect(status().isBadRequest());
+        }
+        assertThat(readNotification(id)).isEqualTo(draft);
+    }
+
+    @Test
+    void reportsMissingSubmissionFieldsWithoutChangingTheIncompleteDraft() throws Exception {
+        String id = UUID.randomUUID().toString();
+        assertThat(create(id)).isEqualTo(201);
+        var draft = readNotification(id);
+
+        mockMvc.perform(submit(id, draft.path("concurrencyToken").intValue()))
+            .andExpect(status().isUnprocessableEntity())
+            .andExpect(jsonPath("$.errors['/specifiedConsignment/landingDate']").isString())
+            .andExpect(jsonPath("$.errors['/specifiedConsignment/includedConsignmentItem']").isString());
+
+        assertThat(readNotification(id)).isEqualTo(draft);
+    }
+
+    @Test
+    void onlyTheImporterCreatesAndSubmits() throws Exception {
+        String id = UUID.randomUUID().toString();
+        mockMvc.perform(post("/notifications").header("Idempotency-Key", id)
+            .contentType(MediaType.APPLICATION_JSON).content("""
+                {
+                  "organisationId":"represented-importer",
+                  "createdBy":{"userId":"test-agent","actingAs":"AGENT"},
+                  "notification":{"transport":{"mode":"AIR_FREIGHT"}}
+                }
+                """)).andExpect(status().isBadRequest());
+
+        String draftId = createCompleteDraft();
+        var draft = readNotification(draftId);
+        var body = (ObjectNode) new ObjectMapper().readTree(submissionBody(draft.path("concurrencyToken").intValue()));
+        body.put("agentName", "Harbourgate Customs Services Ltd");
+        mockMvc.perform(submit(draftId, 2).content(body.toString())).andExpect(status().isBadRequest());
+        assertThat(readNotification(draftId)).isEqualTo(draft);
+    }
+
+    @Test
+    void rejectsSubmissionOfTheReviewedVersionAfterTheDraftIsEdited() throws Exception {
+        String id = createCompleteDraft();
+        mongoTemplate.getCollection("notifications").updateOne(new org.bson.Document("_id", id),
+            new org.bson.Document("$unset", new org.bson.Document("concurrencyToken", "")));
+        var reviewedToken = readNotification(id).path("concurrencyToken");
+        assertThat(reviewedToken.isIntegralNumber()).isTrue();
+        int reviewedVersion = reviewedToken.intValue();
+        mockMvc.perform(patch("/notifications/{id}", id).contentType(MediaType.APPLICATION_JSON)
+                .content(body("ROAD_VEHICLE")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.concurrencyToken").value(reviewedVersion + 1));
+        var newerDraft = readNotification(id);
+
+        mockMvc.perform(submit(id, reviewedVersion)).andExpect(status().isConflict());
+        assertThat(readNotification(id)).isEqualTo(newerDraft);
+    }
+
+    @Test
+    void aSubmissionThatFailsValidationNeverBlocksAnEdit() throws Exception {
+        String id = createCompleteDraft();
+        int version = readNotification(id).path("concurrencyToken").intValue();
+
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var submission = executor.submit(() -> mockMvc.perform(submit(id, version)).andReturn().getResponse());
+            var edit = executor.submit(() -> mockMvc.perform(patch("/notifications/{id}", id)
+                .contentType(MediaType.APPLICATION_JSON).content(body("ROAD_VEHICLE"))).andReturn().getResponse());
+
+            assertThat(submission.get().getStatus()).isIn(409, 422);
+            var editResponse = edit.get();
+            assertThat(editResponse.getStatus()).isEqualTo(200);
+            assertThat(readNotification(id)).isEqualTo(new ObjectMapper().readTree(editResponse.getContentAsString()));
+        }
+    }
+
+    @Test
+    void doesNotSubmitADeletedNotification() throws Exception {
+        String id = UUID.randomUUID().toString();
+        assertThat(create(id)).isEqualTo(201);
+        mongoTemplate.getCollection("notifications").updateOne(new org.bson.Document("_id", id),
+            new org.bson.Document("$set", new org.bson.Document("status", "DELETED")));
+
+        mockMvc.perform(submit(id, 0)).andExpect(status().isConflict());
     }
 
     @Test
@@ -535,6 +677,7 @@ class NotificationIT {
             Instant saveTime = Instant.parse(actual.path("updatedAt").asText());
             assertThat(saveTime).isAfterOrEqualTo(previousSaveTime);
             expected.set("updatedAt", actual.path("updatedAt"));
+            expected.put("concurrencyToken", save + 1);
             assertThat(actual).isEqualTo(expected);
             assertProfilePayload(id);
             String read = mockMvc.perform(get("/notifications/{id}", id)).andExpect(status().isOk())
@@ -733,6 +876,72 @@ class NotificationIT {
         } catch (Exception exception) {
             throw new IllegalStateException("Unable to perform test request", exception);
         }
+    }
+
+    private String createCompleteDraft() throws Exception {
+        return createCompleteDraft("IS");
+    }
+
+    private String createCompleteDraft(String country) throws Exception {
+        return createCompleteDraft(country, "represented-importer", body("AIR_FREIGHT"));
+    }
+
+    private String createCompleteDraft(String country, String owner, String creationBody) throws Exception {
+        String id = UUID.randomUUID().toString();
+        mockMvc.perform(post("/notifications").header("Idempotency-Key", id)
+            .contentType(MediaType.APPLICATION_JSON).content(creationBody)).andExpect(status().isCreated());
+        String ched = country.equals("IS") ? """
+            , "ched": {"reference": "CHEDP.GB.2026.1234567"}
+            """ : "";
+        mockMvc.perform(patch("/notifications/{id}", id).contentType(MediaType.APPLICATION_JSON).content("""
+            {
+              "organisationId": "%s",
+              "notification": {
+                "arrival": {"portOfEntry": "FELIXSTOWE", "expectedArrivalDate": "2026-11-30",
+                  "expectedArrivalTime": "06:00"},
+                "countryOfExport": "%s"%s
+              }
+            }
+            """.formatted(owner, country, ched))).andExpect(status().isOk())
+            .andExpect(jsonPath("$.concurrencyToken").value(1));
+        mockMvc.perform(patch("/notifications/{id}", id).contentType(MediaType.APPLICATION_JSON).content("""
+            {
+              "organisationId": "%s",
+              "notification": {
+                "commodities": [{
+                  "commodityCode": "03024400", "description": "Mackerel", "totalNetWeightKg": 12.5,
+                  "species": [{"speciesCode": "MAC", "commonName": "Atlantic mackerel",
+                    "scientificName": "Scomber scombrus", "netWeightKg": 12.5}]
+                }]
+              }
+            }
+            """.formatted(owner))).andExpect(status().isOk()).andExpect(jsonPath("$.concurrencyToken").value(2));
+        return id;
+    }
+
+    private JsonNode readNotification(String id) throws Exception {
+        String json = mockMvc.perform(get("/notifications/{id}", id)).andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        return new ObjectMapper().readTree(json);
+    }
+
+    private MockHttpServletRequestBuilder submit(String id, int version) {
+        return post("/notifications/{id}/submit", id).contentType(MediaType.APPLICATION_JSON)
+            .content(submissionBody(version));
+    }
+
+    private String submissionBody(int version) {
+        return """
+                {
+                  "organisationId":"represented-importer",
+                  "acceptedByUserId":"test-signer",
+                  "concurrencyToken":%d,
+                  "declaration":{
+                    "optionVersion":"v1",
+                    "statements":[{"code":"IMPORT_NOTIFICATION_DECLARATION","accepted":true}]
+                  }
+                }
+                """.formatted(version);
     }
 
     private String body(String mode) {

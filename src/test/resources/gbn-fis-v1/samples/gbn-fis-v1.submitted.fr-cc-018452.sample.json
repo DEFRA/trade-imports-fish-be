@@ -6,12 +6,12 @@
     "notificationStatusCode": "SUBMITTED",
     "issueDateTime": "2026-12-08T09:48:30Z",
     "revisionDateTime": "2026-12-08T09:48:30Z",
-    "declarationOptionVersion": "1",
+    "declarationOptionVersion": "v1",
     "firstSignatoryAuthentication": {
       "actualDateTime": "2026-12-08T09:48:10Z",
       "includedClause": [
         {
-          "identifier": "DECLARATION",
+          "identifier": "IMPORT_NOTIFICATION_DECLARATION",
           "content": "ACCEPTED",
           "urlId": "https://refdata.tbc.defra.gov.uk/gbn-fis-declaration-statements"
         }

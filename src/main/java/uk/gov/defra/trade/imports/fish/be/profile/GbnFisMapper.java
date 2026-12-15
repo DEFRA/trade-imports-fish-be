@@ -55,6 +55,9 @@ public class GbnFisMapper {
         if (aggregate.getStatus() != null) {
             document.put("notificationStatusCode", aggregate.getStatus().name());
         }
+        if (aggregate.getSubmittedAt() != null) {
+            document.put("issueDateTime", aggregate.getSubmittedAt().toString());
+        }
         if (notification == null) {
             return document;
         }

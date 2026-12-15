@@ -162,7 +162,7 @@ class NotificationServiceTest {
     }
 
     @Test
-    void updateAtomicallyChangesOnlyTransportAndUpdatedAt() {
+    void updateAtomicallyChangesOnlyTransportAndSaveMetadata() {
         when(mongoTemplate.findOne(any(Query.class), org.mockito.ArgumentMatchers.eq(NotificationAggregate.class)))
             .thenReturn(notificationAggregate());
         when(mongoTemplate.findAndModify(any(Query.class), any(Update.class), any(FindAndModifyOptions.class),
@@ -175,7 +175,7 @@ class NotificationServiceTest {
         assertThat(query.getValue().getQueryObject()).containsEntry("_id", id.toString())
             .containsEntry("organisationId", "importer").containsEntry("status", NotificationStatus.DRAFT);
         assertThat(update.getValue().getUpdateObject())
-            .containsOnlyKeys("$set", "$currentDate");
+            .containsOnlyKeys("$set", "$currentDate", "$inc");
         assertThat(update.getValue().getUpdateObject().get("$set", org.bson.Document.class))
             .containsOnlyKeys("notification.transport.mode");
         assertThat(update.getValue().getUpdateObject().get("$currentDate", org.bson.Document.class))
@@ -221,7 +221,7 @@ class NotificationServiceTest {
         var update = ArgumentCaptor.forClass(Update.class);
         verify(mongoTemplate).findAndModify(any(Query.class), update.capture(), any(FindAndModifyOptions.class),
             org.mockito.ArgumentMatchers.eq(NotificationAggregate.class));
-        assertThat(update.getValue().getUpdateObject()).containsOnlyKeys("$set", "$currentDate");
+        assertThat(update.getValue().getUpdateObject()).containsOnlyKeys("$set", "$inc", "$currentDate");
         assertThat(update.getValue().getUpdateObject().get("$set", org.bson.Document.class))
             .containsOnlyKeys("notification.countryOfExport", "notification.exportRegion", "notification.ched.reference")
             .containsEntry("notification.countryOfExport", "NO")
@@ -243,7 +243,7 @@ class NotificationServiceTest {
         var update = ArgumentCaptor.forClass(Update.class);
         verify(mongoTemplate).findAndModify(any(Query.class), update.capture(), any(FindAndModifyOptions.class),
             org.mockito.ArgumentMatchers.eq(NotificationAggregate.class));
-        assertThat(update.getValue().getUpdateObject()).containsOnlyKeys("$set", "$unset", "$currentDate");
+        assertThat(update.getValue().getUpdateObject()).containsOnlyKeys("$set", "$unset", "$inc", "$currentDate");
         assertThat(update.getValue().getUpdateObject().get("$set", org.bson.Document.class))
             .containsOnlyKeys("notification.countryOfExport", "notification.exportRegion")
             .containsEntry("notification.countryOfExport", "FR")
@@ -305,7 +305,7 @@ class NotificationServiceTest {
         verify(mongoTemplate).findAndModify(any(Query.class), update.capture(), any(FindAndModifyOptions.class),
             org.mockito.ArgumentMatchers.eq(NotificationAggregate.class));
         assertThat(update.getValue().getUpdateObject())
-            .containsOnlyKeys("$set", "$currentDate");
+            .containsOnlyKeys("$set", "$inc", "$currentDate");
         assertThat(update.getValue().getUpdateObject().get("$set", org.bson.Document.class))
             .containsOnlyKeys("notification.commodities").containsEntry("notification.commodities", resolved);
         assertThat(update.getValue().getUpdateObject().get("$currentDate", org.bson.Document.class))
@@ -331,7 +331,7 @@ class NotificationServiceTest {
         var update = ArgumentCaptor.forClass(Update.class);
         verify(mongoTemplate).findAndModify(any(Query.class), update.capture(), any(FindAndModifyOptions.class),
             org.mockito.ArgumentMatchers.eq(NotificationAggregate.class));
-        assertThat(update.getValue().getUpdateObject()).containsOnlyKeys("$set", "$currentDate");
+        assertThat(update.getValue().getUpdateObject()).containsOnlyKeys("$set", "$inc", "$currentDate");
         assertThat(update.getValue().getUpdateObject().get("$set", Document.class))
             .containsExactlyInAnyOrderEntriesOf(new Document()
                 .append("notification.arrival.portOfEntry", "FELIXSTOWE")
@@ -392,7 +392,8 @@ class NotificationServiceTest {
 
     @Test
     void findsThePayloadInTheProfileShape() {
-        when(repository.findById(id.toString())).thenReturn(Optional.of(notificationAggregate()));
+        when(mongoTemplate.findOne(any(Query.class), org.mockito.ArgumentMatchers.eq(NotificationAggregate.class)))
+            .thenReturn(notificationAggregate());
         var payload = service.findPayloadById(id);
         assertThat(payload.path("$type").asText()).isEqualTo("gbn-fis");
         assertThat(payload.at("/exchangedDocument/identifier").asText()).isEqualTo("GBN-FIS-26-AXN04J");
@@ -405,7 +406,7 @@ class NotificationServiceTest {
     }
 
     private SaveNotificationRequest request(String organisationId, TransportMode mode) {
-        return new SaveNotificationRequest(organisationId, new SaveNotificationRequest.NotificationFields(
+        return new SaveNotificationRequest(organisationId, null, new SaveNotificationRequest.NotificationFields(
             new SaveNotificationRequest.TransportFields(mode)));
     }
 }
