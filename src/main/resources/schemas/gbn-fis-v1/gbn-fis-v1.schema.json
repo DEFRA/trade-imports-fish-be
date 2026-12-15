@@ -43,7 +43,7 @@
             },
             "declarationOptionVersion": {
               "type": "string",
-              "description": "Version of the declaration wording shown to the user when the declaration clauses in firstSignatoryAuthentication.includedClause were accepted. Starts at \"1\"."
+              "description": "Version of the declaration wording shown to the user when the declaration clauses in firstSignatoryAuthentication.includedClause were accepted. The notification service sends \"v1\"."
             },
             "referenceDocument": {
               "type": "array",

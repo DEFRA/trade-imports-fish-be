@@ -4,9 +4,9 @@
   "description": "Declaration clauses an importer accepts on a GBN-FIS notification, used as the value space for firstSignatoryAuthentication.includedClause[].identifier. The wording of each version is TBC. This file is the working source of truth in the absence of a live Defra reference-data service; when that service goes live at https://refdata.tbc.defra.gov.uk/, this file is retired and the URL stays the same.",
   "values": [
     {
-      "code": "DECLARATION",
-      "label": "Declaration",
-      "description": "The importer's declaration that the details given are correct. content is ACCEPTED when accepted."
+      "code": "IMPORT_NOTIFICATION_DECLARATION",
+      "label": "Import notification declaration",
+      "description": "The importer's declaration that the details given are correct (declaration version v1). content is ACCEPTED when accepted."
     }
   ]
 }
