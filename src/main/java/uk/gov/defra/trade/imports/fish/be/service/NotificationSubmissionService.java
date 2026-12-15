@@ -23,6 +23,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import uk.gov.defra.trade.imports.fish.be.controller.dto.NotificationResponse;
 import uk.gov.defra.trade.imports.fish.be.controller.dto.SubmitNotificationRequest;
+import uk.gov.defra.trade.imports.fish.be.domain.Notification;
 import uk.gov.defra.trade.imports.fish.be.domain.NotificationAggregate;
 import uk.gov.defra.trade.imports.fish.be.domain.NotificationStatus;
 import uk.gov.defra.trade.imports.fish.be.exceptions.ConflictException;
@@ -83,10 +84,12 @@ public class NotificationSubmissionService {
             notification = notification.withSubmittingAgent(request.agentName(), request.agentEmail());
         }
         Map<String, Object> importer = notification.importer();
-        if (!agentSubmission) {
+        if (request.importer() != null) {
             importer = importer == null ? new HashMap<>() : new HashMap<>(importer);
             importer.put("name", request.importer().name());
-            importer.put("email", request.importer().email());
+            if (request.importer().email() != null) {
+                importer.put("email", request.importer().email());
+            }
         }
         draft.setNotification(notification.withSubmission(importer, declaration));
         draft.setConcurrencyToken(Math.incrementExact(draft.version()));
@@ -111,7 +114,7 @@ public class NotificationSubmissionService {
         if (agentSubmission) {
             update.set("notification.agent", draft.getNotification().agent())
                 .set("notification.responsibleParty", draft.getNotification().responsibleParty());
-        } else {
+        } else if (request.importer() != null) {
             update.set("notification.importer", importer);
         }
         var saved = mongoTemplate.findAndModify(query, update, FindAndModifyOptions.options().returnNew(true),
@@ -142,16 +145,24 @@ public class NotificationSubmissionService {
         }
         var notification = current.getNotification();
         var saved = notification.declaration();
-        boolean agentSubmission = request.agentName() != null;
-        var contact = agentSubmission ? notification.agent() : notification.importer();
-        var name = agentSubmission ? request.agentName() : request.importer().name();
-        var email = agentSubmission ? request.agentEmail() : request.importer().email();
-        return saved != null && contact != null
-            && name.equals(contact.get("name"))
-            && email.equals(contact.get("email"))
+        return saved != null
+            && matchesContact(notification, request)
             && request.acceptedByUserId().equals(saved.get("acceptedByUserId"))
             && request.declaration().optionVersion().equals(saved.get("optionVersion"))
             && statements.equals(saved.get("statements"));
+    }
+
+    private boolean matchesContact(Notification notification, SubmitNotificationRequest request) {
+        boolean agentSubmission = request.agentName() != null;
+        var importer = request.importer();
+        if (!agentSubmission && importer == null) {
+            return true;
+        }
+        var contact = agentSubmission ? notification.agent() : notification.importer();
+        var name = agentSubmission ? request.agentName() : importer.name();
+        var email = agentSubmission ? request.agentEmail() : importer.email();
+        return contact != null && name.equals(contact.get("name"))
+            && (email == null || email.equals(contact.get("email")));
     }
 
     private boolean isAgentDraft(NotificationAggregate draft) {

@@ -33,7 +33,9 @@ public record Notification(
     public Notification withSubmittingAgent(String agentName, String agentEmail) {
         var details = agent == null ? new HashMap<String, Object>() : new HashMap<>(agent);
         details.put("name", agentName);
-        details.put("email", agentEmail);
+        if (agentEmail != null) {
+            details.put("email", agentEmail);
+        }
         return new Notification(transport, arrival, landingType, countryOfExport, exportRegion,
             ched, commodities, importer, details, "AGENT", exporter, documents, declaration);
     }
