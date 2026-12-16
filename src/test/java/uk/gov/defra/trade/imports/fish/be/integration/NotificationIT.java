@@ -173,14 +173,47 @@ class NotificationIT {
     }
 
     @Test
-    void submitsAnAgencyDraftWithTheAgentWhoActuallyAcceptedTheDeclaration() throws Exception {
-        String firstSave = """
+    void rejectsConflictingOrIncompleteAgentContactWithoutChangingTheDraft() throws Exception {
+        String id = createCompleteDraft("FR", "harbourgate", agencyDraftBody());
+        var draft = readNotification(id, "harbourgate");
+        int version = draft.path("concurrencyToken").intValue();
+        var body = agentSubmissionBody(version).put("organisationId", "harbourgate");
+        body.putObject("importer").put("name", "North Quay Seafood Ltd");
+
+        mockMvc.perform(submit(id, version).content(body.toString())).andExpect(status().isBadRequest());
+        assertThat(readNotification(id, "harbourgate")).isEqualTo(draft);
+
+        body.remove(List.of("importer", "agentName"));
+        mockMvc.perform(submit(id, version).content(body.toString())).andExpect(status().isBadRequest());
+        assertThat(readNotification(id, "harbourgate")).isEqualTo(draft);
+    }
+
+    @Test
+    void submitsAnAgencyDraftWithoutAnEmailAddress() throws Exception {
+        String id = createCompleteDraft("FR", "harbourgate", agencyDraftBody());
+        var body = agentSubmissionBody(2).put("organisationId", "harbourgate");
+        body.remove("agentEmail");
+
+        mockMvc.perform(submit(id, 2).content(body.toString()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("SUBMITTED"))
+            .andExpect(jsonPath("$.notification.agent.name").value("Harbourgate Customs Services Ltd"))
+            .andExpect(jsonPath("$.notification.agent.email").doesNotExist());
+    }
+
+    private String agencyDraftBody() {
+        return """
             {
               "organisationId":"harbourgate",
               "createdBy":{"userId":"priya","actingAs":"AGENT"},
               "notification":{"transport":{"mode":"AIR_FREIGHT"}}
             }
             """;
+    }
+
+    @Test
+    void submitsAnAgencyDraftWithTheAgentWhoActuallyAcceptedTheDeclaration() throws Exception {
+        String firstSave = agencyDraftBody();
         String id = createCompleteDraft("FR", "harbourgate", firstSave);
         var draft = readNotification(id, "harbourgate");
         assertThat(draft.path("createdBy").path("userId").asText()).isEqualTo("priya");
@@ -251,6 +284,23 @@ class NotificationIT {
         mockMvc.perform(get("/notifications/{id}", id).header("X-Organisation-Id", "another-importer"))
             .andExpect(status().isNotFound());
         mockMvc.perform(get("/notifications/{id}", id).param("status", "SUBMITTED")).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void replaysAnImporterSubmissionWithoutContactDetails() throws Exception {
+        String id = createCompleteDraft();
+        var mapper = new ObjectMapper();
+        var body = (ObjectNode) mapper.readTree(submissionBody(2));
+        body.remove("importer");
+
+        String submitted = mockMvc.perform(submit(id, 2).content(body.toString()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("SUBMITTED"))
+            .andExpect(jsonPath("$.notification.importer").doesNotExist())
+            .andReturn().getResponse().getContentAsString();
+        String replayed = mockMvc.perform(submit(id, 2).content(body.toString()))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(mapper.readTree(replayed)).isEqualTo(mapper.readTree(submitted));
     }
 
     @Test
