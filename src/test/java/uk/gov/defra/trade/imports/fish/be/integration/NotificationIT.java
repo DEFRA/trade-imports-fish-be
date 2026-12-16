@@ -1,6 +1,7 @@
 package uk.gov.defra.trade.imports.fish.be.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -21,6 +22,8 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Date;
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Stream;
@@ -52,6 +55,9 @@ import org.testcontainers.utility.DockerImageName;
 
 import uk.gov.defra.trade.imports.fish.be.domain.NotificationAggregate;
 import uk.gov.defra.trade.imports.fish.be.domain.repository.NotificationRepository;
+import uk.gov.defra.trade.imports.fish.be.exceptions.InspectionForbiddenException;
+import uk.gov.defra.trade.imports.fish.be.exceptions.NotFoundException;
+import uk.gov.defra.trade.imports.fish.be.service.ConsignmentService;
 
 @ExtendWith(OutputCaptureExtension.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -77,6 +83,7 @@ class NotificationIT {
     @Autowired private NotificationRepository repository;
     @Autowired private MongoTemplate mongoTemplate;
     @Autowired private MeterRegistry meterRegistry;
+    @Autowired private ConsignmentService consignments;
 
     @DynamicPropertySource
     static void testDependencies(DynamicPropertyRegistry registry) throws IOException {
@@ -130,6 +137,102 @@ class NotificationIT {
         @Primary
         Clock fixedClock() {
             return Clock.fixed(Instant.parse("2026-11-01T00:00:00Z"), ZoneOffset.UTC);
+        }
+    }
+
+    @Test
+    void inspectionPortFilterIgnoresCaseAndWhitespaceAndOnlyReadsSubmittedRecords() {
+        var records = mongoTemplate.getCollection("notifications");
+        String id = UUID.randomUUID().toString();
+        String ref = "GBN-FIS-26-GSY01";
+        Document filter = new Document("_id", id);
+        records.insertOne(new Document("_id", id).append("reference", ref).append("status", "DRAFT")
+            .append("submittedAt", Date.from(Instant.parse("2026-11-12T14:30:00Z")))
+            .append("notification", new Document("arrival", new Document("portOfEntry", " g b g s y ")
+                    .append("expectedArrivalDate", "2026-11-30")
+                    .append("expectedArrivalAt", Date.from(Instant.parse("2026-11-30T06:00:00Z"))))
+                .append("countryOfExport", "IS")
+                .append("transport", new Document("mode", "VESSEL").append("vesselName", "NORDIC STAR")
+                    .append("imoNumber", "9876543").append("containerNumbers", List.of("MSCU1102101"))
+                    .append("transportDocumentReference", "BL-ISL-2026-0318"))
+                .append("importer", new Document("name", "New England Seafood International Ltd")
+                    .append("contactName", "Jamie Example").append("eori", "GB222333444000")
+                    .append("email", "imports@nesi.example").append("phone", "+44 1472 000000")
+                    .append("address", new Document("addressLine1", "Genesis Way")
+                        .append("townOrCity", "Healing, Grimsby").append("postcode", "DN37 9TU")
+                        .append("countryCode", "GB")))
+                .append("exporter", new Document("name", "Nordic Catch ehf")
+                    .append("address", new Document("addressLine1", "Hafnarbakki 2")
+                        .append("townOrCity", "Akureyri").append("postcode", "600").append("countryCode", "IS")))
+                .append("commodities", List.of(new Document("commodityCode", "03024400")
+                    .append("totalNetWeightKg", 2000.0).append("totalNetFisheryProductWeightKg", 1900.0)
+                    .append("species", List.of(new Document("speciesCode", "MAC").append("netWeightKg", 1200.0)
+                        .append("netFisheryProductWeightKg", 1150.0)))))
+                .append("documents", List.of(
+                    new Document("documentId", "doc-1").append("documentType", "CATCH_CERTIFICATE")
+                        .append("documentReference", "ISL 2026 CC 004417").append("reviewStatus", "COMPLETE"),
+                    new Document("documentId", "doc-2").append("documentType", "PROCESSING_STATEMENT")))));
+        Set<String> grimsbyPorts = Set.of("GBGSY", "GRIMSBY");
+        try {
+            assertThatThrownBy(() -> consignments.findByReference(grimsbyPorts, ref))
+                .isInstanceOf(NotFoundException.class);
+            assertThatThrownBy(() -> consignments.findCatchCertificate(grimsbyPorts, ref, "doc-1"))
+                .isInstanceOf(NotFoundException.class);
+            assertThat(consignments.findAll(grimsbyPorts, 10, 0).items())
+                .noneMatch(item -> ref.equals(item.reference()));
+            records.updateOne(filter, new Document("$set", new Document("status", "SUBMITTED")));
+            var page = consignments.findAll(grimsbyPorts, 10, 0);
+            assertThat(page.total()).isGreaterThanOrEqualTo(1);
+            var item = page.items().stream().filter(candidate -> ref.equals(candidate.reference())).findFirst()
+                .orElseThrow();
+            assertThat(item.status()).isEqualTo("SUBMITTED");
+            assertThat(item.arrival().expectedArrivalAt()).isEqualTo(Instant.parse("2026-11-30T06:00:00Z"));
+            assertThat(item.importer().name()).isEqualTo("New England Seafood International Ltd");
+            assertThat(item.countryOfExport()).isEqualTo("IS");
+            assertThat(item.commodities()).singleElement().satisfies(commodity -> {
+                assertThat(commodity.totalNetWeightKg()).isEqualTo(2000.0);
+                assertThat(commodity.species()).singleElement()
+                    .satisfies(species -> assertThat(species.netWeightKg()).isEqualTo(1200.0));
+            });
+            assertThat(item.documents()).hasSize(2).first()
+                .satisfies(document -> assertThat(document.documentId()).isEqualTo("doc-1"));
+            assertThat(consignments.findAll(Set.of("GBDVR", "DOVER"), 10, 0).items())
+                .noneMatch(other -> ref.equals(other.reference()));
+            var detail = consignments.findByReference(grimsbyPorts, ref);
+            assertThat(detail.reference()).isEqualTo(ref);
+            assertThat(detail.arrival().expectedArrivalAt()).isEqualTo(Instant.parse("2026-11-30T06:00:00Z"));
+            assertThat(detail.importer().name()).isEqualTo("New England Seafood International Ltd");
+            assertThat(detail.importer().eori()).isEqualTo("GB222333444000");
+            assertThat(detail.transport().vesselName()).isEqualTo("NORDIC STAR");
+            assertThat(detail.transport().imoNumber()).isEqualTo("9876543");
+            assertThat(detail.transport().containerNumbers()).containsExactly("MSCU1102101");
+            assertThat(detail.commodities()).singleElement()
+                .satisfies(commodity -> assertThat(commodity.species()).singleElement()
+                    .satisfies(species -> assertThat(species.netWeightKg()).isEqualTo(1200.0)));
+            assertThat(detail.documents()).hasSize(2);
+            var certificate = consignments.findCatchCertificate(grimsbyPorts, ref, "doc-1");
+            assertThat(certificate.documentReference()).isEqualTo("ISL 2026 CC 004417");
+            assertThat(certificate.arrival().portOfEntry()).isEqualTo(" g b g s y ");
+            assertThat(certificate.arrival().expectedArrivalDate()).isEqualTo("2026-11-30");
+            assertThat(certificate.transport().transportDocumentReference()).isEqualTo("BL-ISL-2026-0318");
+            assertThat(certificate.exporter().address().townOrCity()).isEqualTo("Akureyri");
+            assertThat(certificate.importer().contactName()).isEqualTo("Jamie Example");
+            assertThat(certificate.importer().address().postcode()).isEqualTo("DN37 9TU");
+            assertThat(certificate.commodities()).singleElement().satisfies(commodity -> {
+                assertThat(commodity.totalNetFisheryProductWeightKg()).isEqualTo(1900.0);
+                assertThat(commodity.species()).singleElement().satisfies(
+                    species -> assertThat(species.netFisheryProductWeightKg()).isEqualTo(1150.0));
+            });
+            assertThatThrownBy(() -> consignments.findCatchCertificate(grimsbyPorts, ref, "doc-2"))
+                .isInstanceOf(NotFoundException.class);
+            assertThatThrownBy(() -> consignments.findCatchCertificate(grimsbyPorts, ref, "doc-9"))
+                .isInstanceOf(NotFoundException.class);
+            assertThatThrownBy(() -> consignments.findByReference(Set.of("GBDVR", "DOVER"), ref))
+                .isInstanceOf(InspectionForbiddenException.class);
+            assertThatThrownBy(() -> consignments.findCatchCertificate(Set.of("GBDVR", "DOVER"), ref, "doc-9"))
+                .isInstanceOf(InspectionForbiddenException.class);
+        } finally {
+            records.deleteOne(filter);
         }
     }
 

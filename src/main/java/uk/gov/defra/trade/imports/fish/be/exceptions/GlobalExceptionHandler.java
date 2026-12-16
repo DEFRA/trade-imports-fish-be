@@ -32,6 +32,18 @@ public class GlobalExceptionHandler {
   private static final String MDC_TRACE_ID = "trace.id";
   private static final String TRACE_ID_PROPERTY = "traceId";
 
+  @ExceptionHandler(InspectionForbiddenException.class)
+  public ProblemDetail handleInspectionForbidden(InspectionForbiddenException ex) {
+    String traceId = MDC.get(MDC_TRACE_ID);
+    log.warn("Inspection access denied (trace: {})", traceId);
+    ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ex.getMessage());
+    problem.setType(URI.create("https://api.cdp.defra.cloud/problems/forbidden"));
+    if (traceId != null) {
+      problem.setProperty(TRACE_ID_PROPERTY, traceId);
+    }
+    return problem;
+  }
+
   @ExceptionHandler({
       HttpMessageNotReadableException.class,
       MissingRequestHeaderException.class,
