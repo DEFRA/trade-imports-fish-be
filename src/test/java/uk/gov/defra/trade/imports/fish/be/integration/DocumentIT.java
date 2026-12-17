@@ -1,6 +1,7 @@
 package uk.gov.defra.trade.imports.fish.be.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -87,20 +88,21 @@ class DocumentIT extends IntegrationBase {
     @Test
     void registersAnUploadSessionForAnOwnedNotification() throws Exception {
         String id = UUID.randomUUID().toString();
+        String uploadId = UUID.randomUUID().toString();
         create(id);
         Instant before = Instant.now().minusSeconds(1);
 
         mockMvc.perform(post("/notifications/{id}/document-uploads", id)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
-                    {"organisationId":"represented-importer","uploadId":"upload-1"}
-                    """))
+                    {"organisationId":"represented-importer","uploadId":"%s"}
+                    """.formatted(uploadId)))
             .andExpect(status().isCreated())
             .andExpect(header().doesNotExist("Location"))
             .andExpect(content().string(""));
 
         var stored = mongoTemplate.getCollection("document_upload_sessions")
-            .find(new Document("_id", "upload-1")).first();
+            .find(new Document("_id", uploadId)).first();
         assertThat(stored).containsEntry("notificationId", id)
             .doesNotContainKeys("uploadId", "correlationId", "notificationReferenceNumber");
         assertThat(stored.getDate("created")).isAfter(Date.from(before))
@@ -110,9 +112,10 @@ class DocumentIT extends IntegrationBase {
     @Test
     void registrationRequiresAnExistingNotificationOwnedByTheOrganisation() throws Exception {
         String id = UUID.randomUUID().toString();
+        String uploadId = UUID.randomUUID().toString();
         String body = """
-            {"organisationId":"other","uploadId":"access-upload"}
-            """;
+            {"organisationId":"other","uploadId":"%s"}
+            """.formatted(uploadId);
         mockMvc.perform(post("/notifications/{id}/document-uploads", id)
                 .contentType(MediaType.APPLICATION_JSON).content(body))
             .andExpect(status().isNotFound());
@@ -121,21 +124,58 @@ class DocumentIT extends IntegrationBase {
                 .contentType(MediaType.APPLICATION_JSON).content(body))
             .andExpect(status().isConflict());
         assertThat(mongoTemplate.getCollection("document_upload_sessions")
-            .countDocuments(new Document("_id", "access-upload"))).isZero();
+            .countDocuments(new Document("_id", uploadId))).isZero();
     }
 
     @Test
     void registrationRejectsDuplicateUploadIdsAcrossDraftsAndAllowsMultipleSessions() throws Exception {
         String id = UUID.randomUUID().toString();
         String otherId = UUID.randomUUID().toString();
+        String uploadId = UUID.randomUUID().toString();
         create(id);
         create(otherId);
-        registerUpload(id, "duplicate-upload", 201);
-        registerUpload(otherId, "duplicate-upload", 409);
-        registerUpload(id, "another-upload", 201);
+        registerUpload(id, uploadId, 201);
+        registerUpload(otherId, uploadId, 409);
+        registerUpload(id, UUID.randomUUID().toString(), 201);
         var stored = mongoTemplate.getCollection("document_upload_sessions")
-            .find(new Document("_id", "duplicate-upload")).first();
+            .find(new Document("_id", uploadId)).first();
         assertThat(stored).containsEntry("notificationId", id);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"upload-123", "1-1-1-1-1", "507f1f77bcf86cd799439011"})
+    void rejectsNonUuidUploadIdsOnAllWriteRoutes(String uploadId) throws Exception {
+        String notificationId = UUID.randomUUID().toString();
+        create(notificationId);
+
+        assertAll(
+            () -> registerUpload(notificationId, uploadId, 400),
+            () -> postDocumentSet(uploadId, COMPLETE_SET).andExpect(status().isBadRequest()),
+            () -> removeFile(uploadId, COMPLETE_FILE_ID, "represented-importer").andExpect(status().isBadRequest()));
+    }
+
+    @Test
+    void preservesUploadUuidCaseAcrossRegistrationSaveReadAndDelete() throws Exception {
+        String notificationId = UUID.randomUUID().toString();
+        String otherNotificationId = UUID.randomUUID().toString();
+        String uploadId = "30BE473A-9FC7-4B42-9873-AEB26C33B1A2";
+        String otherUploadId = uploadId.toLowerCase(Locale.ROOT);
+        create(notificationId);
+        create(otherNotificationId);
+        registerUpload(notificationId, uploadId, 201);
+
+        postDocumentSet(otherUploadId, COMPLETE_SET).andExpect(status().isNotFound());
+        postDocumentSet(uploadId, COMPLETE_SET).andExpect(status().isCreated());
+        removeFile(otherUploadId, COMPLETE_FILE_ID, "represented-importer").andExpect(status().isNotFound());
+
+        registerUpload(otherNotificationId, otherUploadId, 201);
+        postDocumentSet(otherUploadId, COMPLETE_SET).andExpect(status().isCreated());
+        getDocuments(notificationId, "represented-importer")
+            .andExpect(jsonPath("$.documents[0].uploadId").value(uploadId));
+
+        removeFile(uploadId, COMPLETE_FILE_ID, "represented-importer").andExpect(status().isNoContent());
+        getDocuments(otherNotificationId, "represented-importer")
+            .andExpect(jsonPath("$.documents[0].uploadId").value(otherUploadId));
     }
 
     @Test
@@ -152,7 +192,7 @@ class DocumentIT extends IntegrationBase {
     @Test
     void createsADocumentSetForTheNotificationLinkedToTheUploadSession() throws Exception {
         String notificationId = UUID.randomUUID().toString();
-        String uploadId = "507f1f77bcf86cd799439011";
+        String uploadId = UUID.randomUUID().toString();
         create(notificationId);
         registerUpload(notificationId, uploadId, 201);
         assertThat(mongoTemplate.getCollection("document_upload_sessions")
@@ -184,7 +224,7 @@ class DocumentIT extends IntegrationBase {
     @Test
     void recordsAFileRemovedDuringUploadWithoutAttachingItOrRemovingItsNamesake() throws Exception {
         String notificationId = UUID.randomUUID().toString();
-        String uploadId = "removed-during-upload";
+        String uploadId = UUID.randomUUID().toString();
         create(notificationId);
         registerUpload(notificationId, uploadId, 201);
         var savedAt = Instant.now().truncatedTo(ChronoUnit.MILLIS);
@@ -208,7 +248,7 @@ class DocumentIT extends IntegrationBase {
     @Test
     void replaysAnAllRemovedSetWithoutAttachingFilesOrChangingTheirDeletionTime() throws Exception {
         String notificationId = UUID.randomUUID().toString();
-        String uploadId = "replay-removed-upload";
+        String uploadId = UUID.randomUUID().toString();
         create(notificationId);
         registerUpload(notificationId, uploadId, 201);
         var before = mockMvc.perform(get("/notifications/{id}", notificationId))
@@ -231,7 +271,7 @@ class DocumentIT extends IntegrationBase {
     @Test
     void treatsTheOriginalUploadStartTimeAsPartOfTheReplayPayload() throws Exception {
         String notificationId = UUID.randomUUID().toString();
-        String uploadId = "replay-upload-start";
+        String uploadId = UUID.randomUUID().toString();
         create(notificationId);
         registerUpload(notificationId, uploadId, 201);
         var body = documentSetBody(COMPLETE_FILE.replace("\"s3Key\":",
@@ -246,7 +286,7 @@ class DocumentIT extends IntegrationBase {
     @Test
     void restoresOnlyAttachedDocumentMetadataForTheOwningOrganisation() throws Exception {
         String notificationId = UUID.randomUUID().toString();
-        String uploadId = "restore-upload";
+        String uploadId = UUID.randomUUID().toString();
         String removedAfterUpload = "1ddce525-5cc1-4f69-be5a-8d9ada2c5bd4";
         create(notificationId);
         registerUpload(notificationId, uploadId, 201);
@@ -261,9 +301,9 @@ class DocumentIT extends IntegrationBase {
         getDocuments(notificationId, "represented-importer")
             .andExpect(status().isOk())
             .andExpect(content().json("""
-                {"documents":[{"fileId":"%s","uploadId":"restore-upload","filename":"cert.pdf",
+                {"documents":[{"fileId":"%s","uploadId":"%s","filename":"cert.pdf",
                  "uploadStartedAt":"2026-12-11T10:10:00Z"}]}
-                """.formatted(SECOND_FILE_ID), JsonCompareMode.STRICT));
+                """.formatted(SECOND_FILE_ID, uploadId), JsonCompareMode.STRICT));
         getDocuments(notificationId, "other")
             .andExpect(status().isConflict())
             .andExpect(jsonPath("$.type").value("https://api.cdp.defra.cloud/problems/conflict"))
@@ -276,34 +316,36 @@ class DocumentIT extends IntegrationBase {
     @Test
     void restoresLegacyFilesWithExplicitNullMetadataAlongsideNewUploads() throws Exception {
         String notificationId = UUID.randomUUID().toString();
+        String legacyUploadId = UUID.randomUUID().toString();
+        String newUploadId = UUID.randomUUID().toString();
         create(notificationId);
         getDocuments(notificationId, "represented-importer")
             .andExpect(status().isOk())
             .andExpect(content().json("{\"documents\":[]}", JsonCompareMode.STRICT));
-        registerUpload(notificationId, "legacy-restore-upload", 201);
-        postDocumentSet("legacy-restore-upload", COMPLETE_SET).andExpect(status().isCreated());
-        registerUpload(notificationId, "new-restore-upload", 201);
-        postDocumentSet("new-restore-upload", documentSetBody("""
+        registerUpload(notificationId, legacyUploadId, 201);
+        postDocumentSet(legacyUploadId, COMPLETE_SET).andExpect(status().isCreated());
+        registerUpload(notificationId, newUploadId, 201);
+        postDocumentSet(newUploadId, documentSetBody("""
             {"fileId":"%s","filename":"new.pdf","fileStatus":"complete",
              "uploadStartedAt":"2026-12-11T10:11:00.123456789Z","s3Bucket":"uploads","s3Key":"scanned/new"}
             """.formatted(SECOND_FILE_ID))).andExpect(status().isCreated());
-        postDocumentSet("legacy-restore-upload", COMPLETE_SET).andExpect(status().isOk());
+        postDocumentSet(legacyUploadId, COMPLETE_SET).andExpect(status().isOk());
 
         getDocuments(notificationId, "represented-importer")
             .andExpect(status().isOk())
             .andExpect(content().json("""
                 {"documents":[
-                 {"fileId":"%s","uploadId":"legacy-restore-upload","filename":null,"uploadStartedAt":null},
-                 {"fileId":"%s","uploadId":"new-restore-upload","filename":"new.pdf",
+                 {"fileId":"%s","uploadId":"%s","filename":null,"uploadStartedAt":null},
+                 {"fileId":"%s","uploadId":"%s","filename":"new.pdf",
                   "uploadStartedAt":"2026-12-11T10:11:00.123456789Z"}
                 ]}
-                """.formatted(COMPLETE_FILE_ID, SECOND_FILE_ID), JsonCompareMode.STRICT));
+                """.formatted(COMPLETE_FILE_ID, legacyUploadId, SECOND_FILE_ID, newUploadId), JsonCompareMode.STRICT));
     }
 
     @Test
     void listsOnlyFilesWithBothAnAttachmentAndStoredMetadata() throws Exception {
         String notificationId = UUID.randomUUID().toString();
-        String uploadId = "stale-attachments-" + notificationId;
+        String uploadId = UUID.randomUUID().toString();
         create(notificationId);
         registerUpload(notificationId, uploadId, 201);
         postDocumentSet(uploadId, documentSetBody(COMPLETE_FILE, COMPLETE_FILE.replace(COMPLETE_FILE_ID, SECOND_FILE_ID)))
@@ -325,6 +367,7 @@ class DocumentIT extends IntegrationBase {
     @Test
     void appendsOnlyCompleteFilesInOrderAndPreservesExistingDocuments() throws Exception {
         String notificationId = UUID.randomUUID().toString();
+        String uploadId = UUID.randomUUID().toString();
         timeSource = () -> Instant.now().minusSeconds(10);
         create(notificationId);
         var draft = repository.findById(notificationId).orElseThrow();
@@ -334,9 +377,9 @@ class DocumentIT extends IntegrationBase {
             .append("reviewStatus", "COMPLETE");
         mongoTemplate.getCollection("notifications").updateOne(new Document("_id", notificationId),
             new Document("$set", new Document("notification.documents", List.of(existing))));
-        registerUpload(notificationId, "append-upload", 201);
+        registerUpload(notificationId, uploadId, 201);
 
-        postDocumentSet("append-upload", documentSetBody(COMPLETE_FILE, REJECTED_FILE,
+        postDocumentSet(uploadId, documentSetBody(COMPLETE_FILE, REJECTED_FILE,
             COMPLETE_FILE.replace(COMPLETE_FILE_ID, SECOND_FILE_ID))).andExpect(status().isCreated());
 
         mockMvc.perform(get("/notifications/{id}", notificationId))
@@ -353,63 +396,68 @@ class DocumentIT extends IntegrationBase {
     @Test
     void savesAnAllRejectedSetWithoutChangingTheNotification() throws Exception {
         String notificationId = UUID.randomUUID().toString();
+        String uploadId = UUID.randomUUID().toString();
         create(notificationId);
         var draft = repository.findById(notificationId).orElseThrow();
-        registerUpload(notificationId, "all-rejected-upload", 201);
+        registerUpload(notificationId, uploadId, 201);
 
-        postDocumentSet("all-rejected-upload", documentSetBody(REJECTED_FILE)).andExpect(status().isCreated());
+        postDocumentSet(uploadId, documentSetBody(REJECTED_FILE)).andExpect(status().isCreated());
 
         assertThat(repository.findById(notificationId)).hasValue(draft);
         assertThat(mongoTemplate.getCollection("document_sets")
-            .countDocuments(new Document("uploadId", "all-rejected-upload"))).isEqualTo(1);
+            .countDocuments(new Document("uploadId", uploadId))).isEqualTo(1);
     }
 
     @Test
     void rollsBackTheNewSetIfAnyCompleteFileIsAlreadyAttached() throws Exception {
         String notificationId = UUID.randomUUID().toString();
+        String originalUploadId = UUID.randomUUID().toString();
+        String duplicateUploadId = UUID.randomUUID().toString();
         create(notificationId);
-        registerUpload(notificationId, "original-upload", 201);
-        registerUpload(notificationId, "duplicate-file-upload", 201);
-        postDocumentSet("original-upload", COMPLETE_SET).andExpect(status().isCreated());
+        registerUpload(notificationId, originalUploadId, 201);
+        registerUpload(notificationId, duplicateUploadId, 201);
+        postDocumentSet(originalUploadId, COMPLETE_SET).andExpect(status().isCreated());
         var before = repository.findById(notificationId).orElseThrow();
 
-        postDocumentSet("duplicate-file-upload", documentSetBody(
+        postDocumentSet(duplicateUploadId, documentSetBody(
             COMPLETE_FILE.replace(COMPLETE_FILE_ID, SECOND_FILE_ID),
             COMPLETE_FILE.replace(COMPLETE_FILE_ID, COMPLETE_FILE_ID.toUpperCase(Locale.ROOT))))
             .andExpect(status().isConflict());
-        postDocumentSet("original-upload", COMPLETE_SET).andExpect(status().isOk());
+        postDocumentSet(originalUploadId, COMPLETE_SET).andExpect(status().isOk());
 
         assertThat(repository.findById(notificationId)).hasValue(before);
         assertThat(mongoTemplate.getCollection("document_sets")
-            .countDocuments(new Document("uploadId", "duplicate-file-upload"))).isZero();
+            .countDocuments(new Document("uploadId", duplicateUploadId))).isZero();
     }
 
     @Test
     void rejectsNewSavesForNonDraftsButReplaysAnExistingSetWithoutBackfilling() throws Exception {
         String notificationId = UUID.randomUUID().toString();
+        String priorUploadId = UUID.randomUUID().toString();
+        String newUploadId = UUID.randomUUID().toString();
         create(notificationId);
-        registerUpload(notificationId, "prior-upload", 201);
-        registerUpload(notificationId, "non-draft-upload", 201);
-        postDocumentSet("prior-upload", COMPLETE_SET).andExpect(status().isCreated());
+        registerUpload(notificationId, priorUploadId, 201);
+        registerUpload(notificationId, newUploadId, 201);
+        postDocumentSet(priorUploadId, COMPLETE_SET).andExpect(status().isCreated());
         var notifications = mongoTemplate.getCollection("notifications");
         var byId = new Document("_id", notificationId);
         notifications.updateOne(byId, new Document("$set", new Document("status", "SUBMITTED"))
             .append("$unset", new Document("notification.documents", "")));
         var before = notifications.find(byId).first();
 
-        postDocumentSet("non-draft-upload", COMPLETE_SET).andExpect(status().isConflict());
-        postDocumentSet("prior-upload", COMPLETE_SET).andExpect(status().isOk());
+        postDocumentSet(newUploadId, COMPLETE_SET).andExpect(status().isConflict());
+        postDocumentSet(priorUploadId, COMPLETE_SET).andExpect(status().isOk());
 
         assertThat(notifications.find(byId).first()).isEqualTo(before);
         assertThat(mongoTemplate.getCollection("document_sets")
-            .countDocuments(new Document("uploadId", "non-draft-upload"))).isZero();
+            .countDocuments(new Document("uploadId", newUploadId))).isZero();
     }
 
     @Test
     void replaysOnlyTheSamePayloadForTheNotificationOwnerAfterSessionDeletion() throws Exception {
         String notificationId = UUID.randomUUID().toString();
         create(notificationId);
-        String uploadId = "replay-upload";
+        String uploadId = UUID.randomUUID().toString();
         registerUpload(notificationId, uploadId, 201);
         postDocumentSet(uploadId, COMPLETE_SET).andExpect(status().isCreated());
         mongoTemplate.getCollection("document_upload_sessions").deleteOne(new Document("_id", uploadId));
@@ -431,7 +479,7 @@ class DocumentIT extends IntegrationBase {
     void rejectsRegistrationOfAnUploadWithASavedSetAfterSessionCleanup() throws Exception {
         String notificationId = UUID.randomUUID().toString();
         String otherId = UUID.randomUUID().toString();
-        String uploadId = "saved-upload-after-cleanup";
+        String uploadId = UUID.randomUUID().toString();
         create(notificationId);
         create(otherId);
         var otherBefore = mockMvc.perform(get("/notifications/{id}", otherId))
@@ -454,23 +502,25 @@ class DocumentIT extends IntegrationBase {
         Instant registeredAt = Instant.now().truncatedTo(ChronoUnit.MILLIS);
         timeSource = () -> registeredAt;
         String notificationId = UUID.randomUUID().toString();
+        String expiringUploadId = UUID.randomUUID().toString();
+        String replayedUploadId = UUID.randomUUID().toString();
         create(notificationId);
-        registerUpload(notificationId, "expiry-upload", 201);
-        registerUpload(notificationId, "expiry-replay-upload", 201);
+        registerUpload(notificationId, expiringUploadId, 201);
+        registerUpload(notificationId, replayedUploadId, 201);
         Instant expiresAt = registeredAt.plus(Duration.ofHours(24));
         timeSource = () -> expiresAt.minusMillis(1);
-        postDocumentSet("expiry-replay-upload", COMPLETE_SET).andExpect(status().isCreated());
+        postDocumentSet(replayedUploadId, COMPLETE_SET).andExpect(status().isCreated());
 
         timeSource = () -> expiresAt;
-        postDocumentSet("expiry-upload", COMPLETE_SET).andExpect(status().isNotFound());
-        postDocumentSet("expiry-replay-upload", COMPLETE_SET).andExpect(status().isOk());
+        postDocumentSet(expiringUploadId, COMPLETE_SET).andExpect(status().isNotFound());
+        postDocumentSet(replayedUploadId, COMPLETE_SET).andExpect(status().isOk());
     }
 
     @Test
     void firstCreationRequiresARegisteredSessionAndAnExistingOwnedNotification() throws Exception {
         String notificationId = UUID.randomUUID().toString();
         create(notificationId);
-        String uploadId = "ownership-upload";
+        String uploadId = UUID.randomUUID().toString();
         postDocumentSet(uploadId, COMPLETE_SET).andExpect(status().isNotFound());
         registerUpload(notificationId, uploadId, 201);
         postDocumentSet(uploadId, COMPLETE_SET.replace("represented-importer", "other"))
@@ -483,7 +533,7 @@ class DocumentIT extends IntegrationBase {
     @ValueSource(booleans = {true, false})
     void concurrentCreatesPersistOneSetAndResolveTheOtherRequest(boolean identical) throws Exception {
         String notificationId = UUID.randomUUID().toString();
-        String uploadId = "race-" + UUID.randomUUID();
+        String uploadId = UUID.randomUUID().toString();
         create(notificationId);
         registerUpload(notificationId, uploadId, 201);
 
@@ -511,8 +561,8 @@ class DocumentIT extends IntegrationBase {
     @ValueSource(booleans = {true, false})
     void concurrentUploadsPreserveDistinctDocumentsAndRejectDuplicateIds(boolean sameFileId) throws Exception {
         String notificationId = UUID.randomUUID().toString();
-        String firstUpload = "first-" + notificationId;
-        String secondUpload = "second-" + notificationId;
+        String firstUpload = UUID.randomUUID().toString();
+        String secondUpload = UUID.randomUUID().toString();
         create(notificationId);
         registerUpload(notificationId, firstUpload, 201);
         registerUpload(notificationId, secondUpload, 201);
@@ -545,7 +595,7 @@ class DocumentIT extends IntegrationBase {
     @ValueSource(booleans = {false, true})
     void retriesAnAppendWhenTheNotificationChangesAfterTheTransactionRead(boolean submitted) throws Exception {
         String notificationId = UUID.randomUUID().toString();
-        String uploadId = "notification-write-" + notificationId;
+        String uploadId = UUID.randomUUID().toString();
         create(notificationId);
         registerUpload(notificationId, uploadId, 201);
         var notifications = mongoTemplate.getCollection("notifications");
@@ -610,7 +660,7 @@ class DocumentIT extends IntegrationBase {
         var registeredAt = Instant.now().truncatedTo(ChronoUnit.MILLIS);
         timeSource = () -> registeredAt;
         String notificationId = UUID.randomUUID().toString();
-        String uploadId = "expiry-race-upload";
+        String uploadId = UUID.randomUUID().toString();
         create(notificationId);
         registerUpload(notificationId, uploadId, 201);
 
@@ -641,7 +691,7 @@ class DocumentIT extends IntegrationBase {
     @Test
     void replaysRejectedFilesWithEquivalentOptionalFieldsButNotWithChangesOrReordering() throws Exception {
         String notificationId = UUID.randomUUID().toString();
-        String uploadId = "rejected-upload";
+        String uploadId = UUID.randomUUID().toString();
         create(notificationId);
         registerUpload(notificationId, uploadId, 201);
         String rejected = """
@@ -662,7 +712,7 @@ class DocumentIT extends IntegrationBase {
     @Test
     void storesRejectedFileErrorDetailsAndTreatsChangesAsConflicts() throws Exception {
         String notificationId = UUID.randomUUID().toString();
-        String uploadId = "rejected-error-upload";
+        String uploadId = UUID.randomUUID().toString();
         create(notificationId);
         registerUpload(notificationId, uploadId, 201);
         String rejected = REJECTED_FILE.replace("\"rejected\"",
@@ -684,18 +734,19 @@ class DocumentIT extends IntegrationBase {
     @Test
     void firstCreationRejectsInvalidOrganisationIds() throws Exception {
         String notificationId = UUID.randomUUID().toString();
+        String uploadId = UUID.randomUUID().toString();
         create(notificationId);
-        registerUpload(notificationId, "invalid-org-upload", 201);
+        registerUpload(notificationId, uploadId, 201);
 
-        assertInvalidOrganisationIds("invalid-org-upload");
-        postDocumentSet("invalid-org-upload", COMPLETE_SET).andExpect(status().isCreated());
+        assertInvalidOrganisationIds(uploadId);
+        postDocumentSet(uploadId, COMPLETE_SET).andExpect(status().isCreated());
     }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("invalidResults")
     void rejectsInvalidFinalResults(String reason, String body) throws Exception {
         String notificationId = UUID.randomUUID().toString();
-        String uploadId = "invalid-" + notificationId;
+        String uploadId = UUID.randomUUID().toString();
         create(notificationId);
         registerUpload(notificationId, uploadId, 201);
 
@@ -704,7 +755,7 @@ class DocumentIT extends IntegrationBase {
 
     @Test
     void reportsBothRequiredFieldsWhenUploadResultsAreMissing() throws Exception {
-        postDocumentSet("incomplete-upload", """
+        postDocumentSet(UUID.randomUUID().toString(), """
             {"organisationId":"represented-importer"}
             """)
             .andExpect(status().isBadRequest())
@@ -715,7 +766,7 @@ class DocumentIT extends IntegrationBase {
     @ParameterizedTest(name = "{0}")
     @MethodSource("inconsistentUploadResults")
     void reportsWhichFieldMakesAnUploadResultInvalid(String field, String message, String body) throws Exception {
-        postDocumentSet("inconsistent-upload", body)
+        postDocumentSet(UUID.randomUUID().toString(), body)
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.errors['" + field + "']").value(message));
     }
@@ -739,7 +790,7 @@ class DocumentIT extends IntegrationBase {
     @ValueSource(strings = {"\"true\"", "1", "[]", "{}"})
     void rejectsNonBooleanRemovalFlagsWithoutWritingTheSet(String value) throws Exception {
         String notificationId = UUID.randomUUID().toString();
-        String uploadId = "invalid-removal-" + notificationId;
+        String uploadId = UUID.randomUUID().toString();
         create(notificationId);
         registerUpload(notificationId, uploadId, 201);
 
@@ -753,7 +804,7 @@ class DocumentIT extends IntegrationBase {
         "\"2026-12-11T10:10:00+01:00\"", "\"2026-02-30T10:10:00Z\""})
     void rejectsSuppliedValuesThatAreNotUtcUploadTimestamps(String value) throws Exception {
         String notificationId = UUID.randomUUID().toString();
-        String uploadId = "invalid-upload-start-" + notificationId;
+        String uploadId = UUID.randomUUID().toString();
         create(notificationId);
         registerUpload(notificationId, uploadId, 201);
 
@@ -812,17 +863,21 @@ class DocumentIT extends IntegrationBase {
             .andExpect(status().isBadRequest());
     }
 
-    @Test
-    void removesACompleteFileFromTheSetAndTheDraftNotification() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {
+        COMPLETE_FILE_ID, "5AB132BE-5F7F-41FC-93C4-123020D57B60", "5aB132bE-5F7f-41Fc-93C4-123020d57B60"
+    })
+    void removesACompleteFileFromTheSetAndTheDraftNotification(String requestedFileId) throws Exception {
         String notificationId = UUID.randomUUID().toString();
+        String uploadId = UUID.randomUUID().toString();
         timeSource = () -> Instant.now().minusSeconds(10);
         create(notificationId);
-        registerUpload(notificationId, "remove-upload", 201);
-        postDocumentSet("remove-upload", documentSetBody(COMPLETE_FILE, REJECTED_FILE,
+        registerUpload(notificationId, uploadId, 201);
+        postDocumentSet(uploadId, documentSetBody(COMPLETE_FILE, REJECTED_FILE,
             COMPLETE_FILE.replace(COMPLETE_FILE_ID, SECOND_FILE_ID))).andExpect(status().isCreated());
         var before = repository.findById(notificationId).orElseThrow();
 
-        removeFile("remove-upload", COMPLETE_FILE_ID, "represented-importer")
+        removeFile(uploadId, requestedFileId, "represented-importer")
             .andExpect(status().isNoContent())
             .andExpect(content().string(""));
 
@@ -831,16 +886,16 @@ class DocumentIT extends IntegrationBase {
             .andExpect(jsonPath("$.notification.documents.length()").value(1))
             .andExpect(jsonPath("$.notification.documents[0].documentId").value(SECOND_FILE_ID));
         assertThat(repository.findById(notificationId).orElseThrow().getUpdatedAt()).isAfter(before.getUpdatedAt());
-        assertThat(storedFileIds("remove-upload")).hasSize(2).doesNotContain(COMPLETE_FILE_ID);
-        var deletedAt = deletedAt("remove-upload", COMPLETE_FILE_ID);
+        assertThat(storedFileIds(uploadId)).hasSize(2).doesNotContain(COMPLETE_FILE_ID);
+        var deletedAt = deletedAt(uploadId, COMPLETE_FILE_ID);
         assertThat(deletedAt).isNotNull();
         var afterDeletion = repository.findById(notificationId).orElseThrow();
 
-        removeFile("remove-upload", COMPLETE_FILE_ID, "represented-importer").andExpect(status().isNoContent());
+        removeFile(uploadId, COMPLETE_FILE_ID, "represented-importer").andExpect(status().isNoContent());
 
-        assertThat(deletedAt("remove-upload", COMPLETE_FILE_ID)).isEqualTo(deletedAt);
+        assertThat(deletedAt(uploadId, COMPLETE_FILE_ID)).isEqualTo(deletedAt);
         assertThat(repository.findById(notificationId)).hasValue(afterDeletion);
-        postDocumentSet("remove-upload", documentSetBody(COMPLETE_FILE, REJECTED_FILE,
+        postDocumentSet(uploadId, documentSetBody(COMPLETE_FILE, REJECTED_FILE,
             COMPLETE_FILE.replace(COMPLETE_FILE_ID, SECOND_FILE_ID))).andExpect(status().isOk());
         assertThat(repository.findById(notificationId)).hasValue(afterDeletion);
     }
@@ -848,85 +903,89 @@ class DocumentIT extends IntegrationBase {
     @Test
     void removingEveryFileKeepsTheSetAndItsScanResultsForAudit() throws Exception {
         String notificationId = UUID.randomUUID().toString();
+        String uploadId = UUID.randomUUID().toString();
         create(notificationId);
-        registerUpload(notificationId, "remove-last-upload", 201);
-        postDocumentSet("remove-last-upload", documentSetBody(COMPLETE_FILE, REJECTED_FILE))
+        registerUpload(notificationId, uploadId, 201);
+        postDocumentSet(uploadId, documentSetBody(COMPLETE_FILE, REJECTED_FILE))
             .andExpect(status().isCreated());
 
-        removeFile("remove-last-upload", COMPLETE_FILE_ID, "represented-importer").andExpect(status().isNoContent());
-        removeFile("remove-last-upload", "9020ed91-f6f6-4f0f-8132-f24afb751aeb", "represented-importer")
+        removeFile(uploadId, COMPLETE_FILE_ID, "represented-importer").andExpect(status().isNoContent());
+        removeFile(uploadId, "9020ed91-f6f6-4f0f-8132-f24afb751aeb", "represented-importer")
             .andExpect(status().isNoContent());
 
         getDocuments(notificationId, "represented-importer")
             .andExpect(status().isOk())
             .andExpect(content().json("{\"documents\":[]}", JsonCompareMode.STRICT));
-        assertThat(storedFileIds("remove-last-upload")).isEmpty();
-        var files = mongoTemplate.getCollection("document_sets").find(new Document("uploadId", "remove-last-upload"))
+        assertThat(storedFileIds(uploadId)).isEmpty();
+        var files = mongoTemplate.getCollection("document_sets").find(new Document("uploadId", uploadId))
             .first().getList("files", Document.class);
         assertThat(files).hasSize(2).allSatisfy(file -> assertThat(file.getDate("deletedAt")).isNotNull());
         assertThat(files).extracting(file -> file.getString("fileStatus")).containsExactly("COMPLETE", "REJECTED");
-        postDocumentSet("remove-last-upload", documentSetBody(COMPLETE_FILE, REJECTED_FILE)).andExpect(status().isOk());
-        postDocumentSet("remove-last-upload", documentSetBody(COMPLETE_FILE)).andExpect(status().isConflict());
+        postDocumentSet(uploadId, documentSetBody(COMPLETE_FILE, REJECTED_FILE)).andExpect(status().isOk());
+        postDocumentSet(uploadId, documentSetBody(COMPLETE_FILE)).andExpect(status().isConflict());
     }
 
     @Test
     void removingARejectedFileLeavesTheNotificationUnchanged() throws Exception {
         String notificationId = UUID.randomUUID().toString();
+        String uploadId = UUID.randomUUID().toString();
         create(notificationId);
-        registerUpload(notificationId, "remove-rejected-upload", 201);
-        postDocumentSet("remove-rejected-upload", documentSetBody(COMPLETE_FILE, REJECTED_FILE))
+        registerUpload(notificationId, uploadId, 201);
+        postDocumentSet(uploadId, documentSetBody(COMPLETE_FILE, REJECTED_FILE))
             .andExpect(status().isCreated());
         var before = repository.findById(notificationId).orElseThrow();
 
-        removeFile("remove-rejected-upload", "9020ed91-f6f6-4f0f-8132-f24afb751aeb", "represented-importer")
+        removeFile(uploadId, "9020ed91-f6f6-4f0f-8132-f24afb751aeb", "represented-importer")
             .andExpect(status().isNoContent());
 
         assertThat(repository.findById(notificationId)).hasValue(before);
-        assertThat(storedFileIds("remove-rejected-upload")).containsExactly(COMPLETE_FILE_ID);
+        assertThat(storedFileIds(uploadId)).containsExactly(COMPLETE_FILE_ID);
     }
 
     @Test
     void removalRequiresAKnownSetFileAndOrganisation() throws Exception {
         String notificationId = UUID.randomUUID().toString();
+        String uploadId = UUID.randomUUID().toString();
         create(notificationId);
-        registerUpload(notificationId, "remove-access-upload", 201);
-        postDocumentSet("remove-access-upload", COMPLETE_SET).andExpect(status().isCreated());
+        registerUpload(notificationId, uploadId, 201);
+        postDocumentSet(uploadId, COMPLETE_SET).andExpect(status().isCreated());
         var before = repository.findById(notificationId).orElseThrow();
 
-        removeFile("unknown-upload", COMPLETE_FILE_ID, "represented-importer").andExpect(status().isNotFound());
-        removeFile("remove-access-upload", SECOND_FILE_ID, "represented-importer").andExpect(status().isNotFound());
-        removeFile("remove-access-upload", COMPLETE_FILE_ID, "other").andExpect(status().isConflict());
+        removeFile(UUID.randomUUID().toString(), COMPLETE_FILE_ID, "represented-importer").andExpect(status().isNotFound());
+        removeFile(uploadId, SECOND_FILE_ID, "represented-importer").andExpect(status().isNotFound());
+        removeFile(uploadId, COMPLETE_FILE_ID, "other").andExpect(status().isConflict());
         mockMvc.perform(delete("/document-uploads/{uploadId}/document-sets/files/{fileId}",
-                "remove-access-upload", COMPLETE_FILE_ID))
+                uploadId, COMPLETE_FILE_ID))
             .andExpect(status().isBadRequest());
-        removeFile("remove-access-upload", COMPLETE_FILE_ID, " ").andExpect(status().isBadRequest());
+        removeFile(uploadId, COMPLETE_FILE_ID, " ").andExpect(status().isBadRequest());
 
         assertThat(repository.findById(notificationId)).hasValue(before);
-        assertThat(storedFileIds("remove-access-upload")).containsExactly(COMPLETE_FILE_ID);
+        assertThat(storedFileIds(uploadId)).containsExactly(COMPLETE_FILE_ID);
     }
 
     @Test
     void removalIsRefusedOnceTheNotificationIsNoLongerADraft() throws Exception {
         String notificationId = UUID.randomUUID().toString();
+        String uploadId = UUID.randomUUID().toString();
         create(notificationId);
-        registerUpload(notificationId, "remove-submitted-upload", 201);
-        postDocumentSet("remove-submitted-upload", COMPLETE_SET).andExpect(status().isCreated());
+        registerUpload(notificationId, uploadId, 201);
+        postDocumentSet(uploadId, COMPLETE_SET).andExpect(status().isCreated());
         var notifications = mongoTemplate.getCollection("notifications");
         var byId = new Document("_id", notificationId);
         notifications.updateOne(byId, new Document("$set", new Document("status", "SUBMITTED")));
         var before = notifications.find(byId).first();
 
-        removeFile("remove-submitted-upload", COMPLETE_FILE_ID, "represented-importer")
+        removeFile(uploadId, COMPLETE_FILE_ID, "represented-importer")
             .andExpect(status().isConflict());
 
         assertThat(notifications.find(byId).first()).isEqualTo(before);
-        assertThat(storedFileIds("remove-submitted-upload")).containsExactly(COMPLETE_FILE_ID);
+        assertThat(storedFileIds(uploadId)).containsExactly(COMPLETE_FILE_ID);
     }
 
     @Test
     void cannotRemoveAFileWhenItsNotificationNoLongerExists() throws Exception {
         String notificationId = UUID.randomUUID().toString();
-        String uploadId = "orphaned-upload-" + notificationId;
+        String uploadId = UUID.randomUUID().toString();
         create(notificationId);
         registerUpload(notificationId, uploadId, 201);
         postDocumentSet(uploadId, COMPLETE_SET).andExpect(status().isCreated());

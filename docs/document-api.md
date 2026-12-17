@@ -2,7 +2,7 @@
 
 Use these routes to associate a CDP Uploader session with an [existing notification](api.md#create-or-replay-a-draft), record its final results, list attached files or remove a file. The [controller](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/java/uk/gov/defra/trade/imports/fish/be/controller/DocumentController.java) accepts metadata, not file bytes. The backend does not initiate uploads, verify scan results or check S3 objects.
 
-Every route requires a non-blank `organisationId`, in the JSON body for POST and the query string for GET and DELETE. This is an ownership assertion, not authentication. A mismatch returns `409`; a missing notification returns `404`. Invalid bodies, invalid notification UUIDs and missing or blank organisation IDs return `400`. See [Error Handling](error-handling.md) for response bodies.
+Every route requires a non-blank `organisationId`, in the JSON body for POST and the query string for GET and DELETE. This is an ownership assertion, not authentication. A mismatch returns `409`; a missing notification returns `404`. Invalid bodies, invalid notification or upload UUIDs and missing or blank organisation IDs return `400`. See [Error Handling](error-handling.md) for response bodies.
 
 ## Register an upload session
 
@@ -12,17 +12,19 @@ After obtaining an upload ID from CDP Uploader, register it with `POST /notifica
 POST /notifications/550e8400-e29b-41d4-a716-446655440000/document-uploads
 Content-Type: application/json
 
-{"organisationId":"importer-123","uploadId":"upload-123"}
+{"organisationId":"importer-123","uploadId":"30be473a-9fc7-4b42-9873-aeb26c33b1a2"}
 ```
 
-The [upload ID](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/java/uk/gov/defra/trade/imports/fish/be/controller/dto/RegisterUploadRequest.java) must contain 1 to 100 ASCII letters, digits, dots, underscores or hyphens. Registration returns `201 Created` with no body or `Location` header. It does not create a document set. A notification can have several sessions, but registering an ID already used by a session or a saved document set returns `409`, even for the same notification. A saved set still blocks registration after its upload session has been cleaned up.
+The [upload ID](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/java/uk/gov/defra/trade/imports/fish/be/controller/dto/RegisterUploadRequest.java) must be a UUID string in `8-4-4-4-12` hexadecimal form. It is stored and matched case-sensitively: use the exact value CDP Uploader returns for registration, saving results and deleting a file. Two spellings that differ only by case are treated as different upload IDs. The `{uploadId}` path variable is bound with its original casing and must match the same format, as must the `{id}` and `{notificationId}` notification path variables, which are lowercased when bound. Shortened forms such as `1-1-1-1-1` are rejected with `400` (see [`StrictUuidEditor`](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/java/uk/gov/defra/trade/imports/fish/be/configuration/StrictUuidEditor.java)).
+
+Registration returns `201 Created` with no body or `Location` header. It does not create a document set. A notification can have several sessions, but registering the exact ID already used by a session or a saved document set returns `409`, even for the same notification. A saved set still blocks registration after its upload session has been cleaned up.
 
 ## Record final upload results
 
 Send `POST /document-uploads/{uploadId}/document-sets` once the upload is `ready`. The example records two files with the same name. Only the second will be attached.
 
 ```http
-POST /document-uploads/upload-123/document-sets
+POST /document-uploads/30be473a-9fc7-4b42-9873-aeb26c33b1a2/document-sets
 Content-Type: application/json
 
 {
@@ -36,7 +38,7 @@ Content-Type: application/json
       "removed": true,
       "uploadStartedAt": "2026-12-11T10:09:00Z",
       "s3Bucket": "trade-imports-fish-documents",
-      "s3Key": "scanned/upload-123/a"
+      "s3Key": "scanned/30be473a-9fc7-4b42-9873-aeb26c33b1a2/a"
     },
     {
       "fileId": "5ab132be-5f7f-41fc-93c4-123020d57b60",
@@ -44,7 +46,7 @@ Content-Type: application/json
       "fileStatus": "complete",
       "uploadStartedAt": "2026-12-11T10:10:00Z",
       "s3Bucket": "trade-imports-fish-documents",
-      "s3Key": "scanned/upload-123/b"
+      "s3Key": "scanned/30be473a-9fc7-4b42-9873-aeb26c33b1a2/b"
     }
   ]
 }
@@ -87,7 +89,7 @@ GET /notifications/550e8400-e29b-41d4-a716-446655440000/documents?organisationId
   "documents": [
     {
       "fileId": "5ab132be-5f7f-41fc-93c4-123020d57b60",
-      "uploadId": "upload-123",
+      "uploadId": "30be473a-9fc7-4b42-9873-aeb26c33b1a2",
       "filename": "cert.pdf",
       "uploadStartedAt": "2026-12-11T10:10:00Z"
     }
@@ -97,12 +99,14 @@ GET /notifications/550e8400-e29b-41d4-a716-446655440000/documents?organisationId
 
 The service matches notification references to complete, non-deleted files in saved sets, in attachment order. It skips unmatched references and returns `{"documents":[]}` if none match. No live upload session is needed. The [response](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/java/uk/gov/defra/trade/imports/fish/be/controller/dto/NotificationDocumentsResponse.java) always includes all four keys, using `null` for missing filenames or start times. It excludes S3 locations, checksums, content types and scan errors.
 
+GET returns the stored `uploadId` unchanged. Previously saved non-UUID upload IDs can still appear in the response, but are no longer accepted in POST or DELETE requests.
+
 ## Remove a file from a document set
 
-Use `DELETE /document-uploads/{uploadId}/document-sets/files/{fileId}?organisationId=...` with the stored file ID, not the filename. The path lookup compares the ID as a string, so use the lowercase value returned by GET.
+Use `DELETE /document-uploads/{uploadId}/document-sets/files/{fileId}?organisationId=...` with the file UUID, not the filename. The file ID in the path is case-insensitive; GET still returns it in lowercase.
 
 ```http
-DELETE /document-uploads/upload-123/document-sets/files/5ab132be-5f7f-41fc-93c4-123020d57b60?organisationId=importer-123
+DELETE /document-uploads/30be473a-9fc7-4b42-9873-aeb26c33b1a2/document-sets/files/5ab132be-5f7f-41fc-93c4-123020d57b60?organisationId=importer-123
 ```
 
 An unknown set or file returns `404`. The notification must still be an owned draft, including for a repeat deletion. Success returns `204 No Content`.

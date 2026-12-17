@@ -9,6 +9,7 @@ import com.mongodb.WriteConcern;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Function;
@@ -152,10 +153,11 @@ public class DocumentService {
     }
 
     public void removeFile(String uploadId, String fileId, String organisationId) {
+        var normalisedFileId = fileId.toLowerCase(Locale.ROOT);
         try (var clientSession = mongoTemplate.getMongoDatabaseFactory().getSession(ClientSessionOptions.builder().build())) {
             var operations = mongoTemplate.withSession(clientSession);
             clientSession.withTransaction(() -> {
-                detachFile(operations, uploadId, fileId, organisationId);
+                detachFile(operations, uploadId, normalisedFileId, organisationId);
                 return null;
             }, DOCUMENT_SET_TRANSACTION);
         }

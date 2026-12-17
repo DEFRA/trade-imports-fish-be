@@ -19,7 +19,7 @@ import uk.gov.defra.trade.imports.fish.be.domain.UploadedFile;
 
 public record UploadedFileFields(
     @NotNull
-    @Pattern(regexp = "[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}", message = "must be a UUID")
+    @Pattern(regexp = UuidText.REGEXP, message = "must be a UUID")
     @JsonDeserialize(using = StrictStringDeserializer.class) String fileId,
     @JsonDeserialize(using = StrictStringDeserializer.class) String filename,
     @JsonDeserialize(using = StrictStringDeserializer.class) String contentType,

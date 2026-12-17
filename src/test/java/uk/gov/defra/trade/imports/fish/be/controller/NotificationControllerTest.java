@@ -110,12 +110,12 @@ class NotificationControllerTest {
     @ParameterizedTest
     @ValueSource(strings = {
         "{\"organisationId\":\"importer\"}",
-        "{\"organisationId\":\" \",\"uploadId\":\"upload\"}",
+        "{\"organisationId\":\" \",\"uploadId\":\"30be473a-9fc7-4b42-9873-aeb26c33b1a2\"}",
         "{\"organisationId\":\"importer\",\"uploadId\":\"../file\"}",
         "{\"organisationId\":\"importer\",\"uploadId\":123}",
-        "{\"organisationId\":123,\"uploadId\":\"upload\"}",
-        "{\"organisationId\":\"importer\",\"uploadId\":\"upload\",\"correlationId\":\"corr\"}",
-        "{\"organisationId\":\"importer\",\"uploadId\":\"upload\",\"unexpected\":true}"
+        "{\"organisationId\":123,\"uploadId\":\"30be473a-9fc7-4b42-9873-aeb26c33b1a2\"}",
+        "{\"organisationId\":\"importer\",\"uploadId\":\"30be473a-9fc7-4b42-9873-aeb26c33b1a2\",\"correlationId\":\"corr\"}",
+        "{\"organisationId\":\"importer\",\"uploadId\":\"30be473a-9fc7-4b42-9873-aeb26c33b1a2\",\"unexpected\":true}"
     })
     void registrationRejectsInvalidBodies(String body) throws Exception {
         mvc.perform(post("/notifications/{id}/document-uploads", id)
@@ -127,11 +127,14 @@ class NotificationControllerTest {
     }
 
     @Test
-    void registrationRejectsUploadIdsOver100Characters() throws Exception {
-        String body = "{\"organisationId\":\"importer\",\"uploadId\":\"" + "a".repeat(101) + "\"}";
+    void registrationReportsAnInvalidUploadUuid() throws Exception {
         mvc.perform(post("/notifications/{id}/document-uploads", id)
-                .contentType(MediaType.APPLICATION_JSON).content(body))
-            .andExpect(status().isBadRequest());
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"organisationId":"importer","uploadId":"upload-123"}
+                    """))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.errors.uploadId").value("must be a UUID"));
         verifyNoInteractions(uploadSessionService);
     }
 

@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 import uk.gov.defra.trade.imports.fish.be.controller.dto.CreateDocumentSetRequest;
 import uk.gov.defra.trade.imports.fish.be.controller.dto.NotificationDocumentsResponse;
 import uk.gov.defra.trade.imports.fish.be.controller.dto.RegisterUploadRequest;
+import uk.gov.defra.trade.imports.fish.be.controller.dto.UuidText;
 import uk.gov.defra.trade.imports.fish.be.service.DocumentService;
 
 @RestController
@@ -56,9 +57,9 @@ public class DocumentController {
     @ApiResponse(responseCode = "400", description = "Invalid input")
     @ApiResponse(responseCode = "404", description = "Upload session or notification not found")
     @ApiResponse(responseCode = "409", description = "Organisation or payload conflict")
-    public ResponseEntity<Void> createDocumentSet(@PathVariable String uploadId,
+    public ResponseEntity<Void> createDocumentSet(@PathVariable UuidText uploadId,
         @Valid @RequestBody CreateDocumentSetRequest request) {
-        boolean created = service.createDocumentSet(uploadId, request);
+        boolean created = service.createDocumentSet(uploadId.value(), request);
         return ResponseEntity.status(created ? HttpStatus.CREATED : HttpStatus.OK).build();
     }
 
@@ -71,9 +72,9 @@ public class DocumentController {
     @ApiResponse(responseCode = "400", description = "Invalid input")
     @ApiResponse(responseCode = "404", description = "Document set, file or notification not found")
     @ApiResponse(responseCode = "409", description = "Organisation or status conflict")
-    public ResponseEntity<Void> removeFile(@PathVariable String uploadId, @PathVariable String fileId,
+    public ResponseEntity<Void> removeFile(@PathVariable UuidText uploadId, @PathVariable String fileId,
         @RequestParam @NotBlank String organisationId) {
-        service.removeFile(uploadId, fileId, organisationId);
+        service.removeFile(uploadId.value(), fileId, organisationId);
         return ResponseEntity.noContent().build();
     }
 }
