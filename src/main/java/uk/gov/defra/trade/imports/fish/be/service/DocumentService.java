@@ -49,6 +49,7 @@ public class DocumentService {
     private static final String DOCUMENTS_PATH = "notification.documents";
     private static final String ORGANISATION_ID_FIELD = "organisationId";
     private static final String REFERENCE_FIELD = "reference";
+    private static final String CONCURRENCY_TOKEN_FIELD = "concurrencyToken";
     private static final TransactionOptions DOCUMENT_SET_TRANSACTION = TransactionOptions.builder()
         .readConcern(ReadConcern.SNAPSHOT)
         .readPreference(ReadPreference.primary())
@@ -192,7 +193,8 @@ public class DocumentService {
             }
             if (file.fileStatus() == FileStatus.COMPLETE) {
                 var detached = operations.updateFirst(primaryQuery(draftCriteria),
-                    new Update().pull(DOCUMENTS_PATH, new Document("documentId", fileId)).currentDate("updatedAt"),
+                    new Update().pull(DOCUMENTS_PATH, new Document("documentId", fileId))
+                        .inc(CONCURRENCY_TOKEN_FIELD, 1).currentDate("updatedAt"),
                     NotificationAggregate.class);
                 if (detached.getMatchedCount() != 1) {
                     throw new ConflictException("Only a draft belonging to the same organisation can be updated");
@@ -237,6 +239,8 @@ public class DocumentService {
             new Document(DOCUMENTS_PATH, new Document("$concatArrays", List.of(
                 new Document("$ifNull", List.of("$" + DOCUMENTS_PATH, List.of())),
                 new Document("$literal", documents))))
+                .append(CONCURRENCY_TOKEN_FIELD, new Document("$add", List.of(
+                    new Document("$ifNull", List.of("$" + CONCURRENCY_TOKEN_FIELD, 0)), 1)))
                 .append("updatedAt", "$$NOW"))));
 
         draftQuery.addCriteria(Criteria.where(DOCUMENTS_PATH + ".documentId").nin(documentIds));

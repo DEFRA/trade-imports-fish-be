@@ -66,7 +66,7 @@ The [request](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/
 
 The caller supplies the upload start time, not the scan completion time. If a client without JavaScript uses the first uploader redirect as an approximation, that time includes the transfer. The backend does not infer the time. It [normalises the instant to UTC text](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/java/uk/gov/defra/trade/imports/fish/be/controller/dto/UploadedFileFields.java) without truncating fractional seconds.
 
-First creation requires a registration less than 24 hours old (`404` if missing or expired) and an owned `DRAFT` (`409` otherwise). It returns `201 Created`. Complete, non-deleted files are appended to `notification.documents` in request order as `documentId` and `documentType: CATCH_CERTIFICATE`. Rejected and removed files remain in the set only. A set with no attachments leaves the notification and its `updatedAt` unchanged. An already attached ID causes `409` and rolls back the whole save. See [document persistence](services.md#document-persistence) for transaction requirements.
+First creation requires a registration less than 24 hours old (`404` if missing or expired) and an owned `DRAFT` (`409` otherwise). It returns `201 Created`. Complete, non-deleted files are appended to `notification.documents` in request order as `documentId` and `documentType: CATCH_CERTIFICATE`. The same update refreshes `updatedAt` and increments the draft's `concurrencyToken`, so a [submission](notification-api.md#submission-fisb-67) using the previously reviewed token returns `409`. Rejected and removed files remain in the set only. A set with no attachments leaves the notification, its `updatedAt` and its `concurrencyToken` unchanged. An already attached ID causes `409` and rolls back the whole save. See [document persistence](services.md#document-persistence) for transaction requirements.
 
 ### Retry after an uncertain result
 
@@ -111,6 +111,6 @@ DELETE /document-uploads/30be473a-9fc7-4b42-9873-aeb26c33b1a2/document-sets/file
 
 An unknown set or file returns `404`. The notification must still be an owned draft, including for a repeat deletion. Success returns `204 No Content`.
 
-The service sets `deletedAt` and keeps the file metadata and scan result for audit. For a complete file it also removes the matching reference and refreshes the notification's `updatedAt`. Removing a rejected file changes only the set. A repeat deletion makes no changes. The backend does not delete the S3 object.
+The service sets `deletedAt` and keeps the file metadata and scan result for audit. For a complete file it also removes the matching reference, refreshes the notification's `updatedAt` and increments its `concurrencyToken`. Removing a rejected file changes only the set. A repeat deletion makes no changes. The backend does not delete the S3 object.
 
 [DocumentIT](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/test/java/uk/gov/defra/trade/imports/fish/be/integration/DocumentIT.java) exercises session expiry, concurrent saves, replay, metadata retrieval and deletion against MongoDB.

@@ -901,6 +901,30 @@ class DocumentIT extends IntegrationBase {
     }
 
     @Test
+    void attachingAndRemovingDocumentsInvalidatesThePreviouslyReviewedToken() throws Exception {
+        String notificationId = UUID.randomUUID().toString();
+        String uploadId = UUID.randomUUID().toString();
+        create(notificationId);
+        mongoTemplate.getCollection("notifications").updateOne(new Document("_id", notificationId),
+            new Document("$unset", new Document("concurrencyToken", "")));
+        registerUpload(notificationId, uploadId, 201);
+
+        postDocumentSet(uploadId, COMPLETE_SET).andExpect(status().isCreated());
+        var attached = repository.findById(notificationId).orElseThrow();
+        assertThat(attached.getConcurrencyToken()).isEqualTo(1);
+        submit(notificationId, 0).andExpect(status().isConflict());
+        assertThat(repository.findById(notificationId)).hasValue(attached);
+
+        removeFile(uploadId, COMPLETE_FILE_ID, "represented-importer").andExpect(status().isNoContent());
+        var detached = repository.findById(notificationId).orElseThrow();
+        assertThat(detached.getConcurrencyToken()).isEqualTo(2);
+        submit(notificationId, 1).andExpect(status().isConflict());
+        assertThat(repository.findById(notificationId)).hasValue(detached);
+        // The current token passes the version check and reaches validation of this incomplete draft.
+        submit(notificationId, 2).andExpect(status().isUnprocessableEntity());
+    }
+
+    @Test
     void removingEveryFileKeepsTheSetAndItsScanResultsForAudit() throws Exception {
         String notificationId = UUID.randomUUID().toString();
         String uploadId = UUID.randomUUID().toString();
@@ -999,6 +1023,15 @@ class DocumentIT extends IntegrationBase {
     private ResultActions removeFile(String uploadId, String fileId, String organisationId) throws Exception {
         return mockMvc.perform(delete("/document-uploads/{uploadId}/document-sets/files/{fileId}", uploadId, fileId)
             .param("organisationId", organisationId));
+    }
+
+    private ResultActions submit(String notificationId, int concurrencyToken) throws Exception {
+        return mockMvc.perform(post("/notifications/{id}/submit", notificationId)
+            .contentType(MediaType.APPLICATION_JSON).content("""
+                {"organisationId":"represented-importer","acceptedByUserId":"test-signer","concurrencyToken":%d,
+                 "declaration":{"optionVersion":"v1",
+                   "statements":[{"code":"IMPORT_NOTIFICATION_DECLARATION","accepted":true}]}}
+                """.formatted(concurrencyToken)));
     }
 
     private ResultActions getDocuments(String notificationId, String organisationId) throws Exception {
