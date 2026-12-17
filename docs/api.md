@@ -4,7 +4,7 @@ The [notification API](https://github.com/DEFRA/trade-imports-fish-be/blob/main/
 
 The local base URL is `http://localhost:8085`. Swagger UI is at `/swagger-ui.html`, and the OpenAPI definition is at `/v3/api-docs`. Send `application/json` for POST and PATCH; `application/merge-patch+json` is not accepted. Successful responses return JSON. See [Error Handling](error-handling.md) for error response bodies and [Monitoring & Observability](monitoring.md#actuator-endpoints) for Actuator routes.
 
-The notification controller does not authenticate callers or check organisation membership. On PATCH, it checks that the organisation ID in the body matches the stored value; this is not an authorization check. GET looks up the notification by ID alone. The separate [inspection API](inspection-api.md) requires a bearer token and checks the inspector's port.
+The notification controller does not authenticate callers or check organisation membership. On PATCH, it checks that the organisation ID in the body matches the stored value; this is not an authorization check. GET looks up the notification by ID alone. The separate [inspection API](inspection-api.md#authorization-header) uses a raw UUID in the `Authorization` header to select a port.
 
 ## Routes
 

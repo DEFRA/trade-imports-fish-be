@@ -1,18 +1,40 @@
 # Inspection API
 
-The frontend sends a signed JWT in `Authorization: Bearer <token>` on every inspection GET route. These routes read the `notifications` collection; they do not submit or update a notification.
+Send the port UUID in the `Authorization` header on every inspection request. These routes read the `notifications` collection; they do not submit or update a notification.
 
-|                         Route                          |                                                                                                                            Selection                                                                                                                             |
-|--------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `GET /consignments?limit=10&offset=0`                  | A page of `SUBMITTED` notifications at the caller's port, newest `submittedAt` first, then descending ID. Port filtering happens before sorting and pagination. `limit` is 1 or greater, with no upper bound (default 10); `offset` is non-negative (default 0). |
-| `GET /consignments/{reference}`                        | A `SUBMITTED` notification with this reference, at the caller's port. Used by both the dashboard search by reference and the consignment page.                                                                                                                   |
-| `GET /consignments/{reference}/documents/{documentId}` | An entry in `notification.documents` whose `documentId` matches and whose `documentType` is `CATCH_CERTIFICATE`, on a `SUBMITTED` notification at the inspector's port. The consignment access check runs first.                                                 |
+|                         Route                          |                                                                                                              Selection                                                                                                              |
+|--------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `GET /consignments?limit=10&offset=0`                  | A page of `SUBMITTED` notifications at the caller's port, newest `submittedAt` first, then descending ID. Port filtering happens before sorting and pagination. `limit` defaults to 10 and is capped at 10; `offset` defaults to 0. |
+| `GET /consignments/{reference}`                        | A `SUBMITTED` notification with this reference, at the caller's port. Used by both the dashboard search by reference and the consignment page.                                                                                      |
+| `GET /consignments/{reference}/documents/{documentId}` | An entry in `notification.documents` whose `documentId` matches and whose `documentType` is `CATCH_CERTIFICATE`, on a `SUBMITTED` notification at the inspector's port. The consignment access check runs first.                    |
 
 All three routes return stored data. A missing, draft or deleted reference returns `404`. A submitted reference at a different port returns `403`, so a caller with a valid port assignment can distinguish that case from a missing reference. On the document route, `403` takes precedence over document lookup, so a document at another port returns `403` whether or not it exists; a document absent from a consignment at the caller's port, or one that is not a catch certificate, returns `404`.
 
+## Authorization header
+
+Send one UUID as plain text, with no prefix or quotes. For example, to list Grimsby consignments locally:
+
+```powershell
+$headers = @{ Authorization = '7c9e6679-7425-40de-944b-e07fc1f90ae7' }
+Invoke-RestMethod 'http://localhost:8085/consignments' -Headers $headers
+```
+
+[`InspectionController`](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/java/uk/gov/defra/trade/imports/fish/be/controller/InspectionController.java) checks the header before pagination or database access. A missing header returns `401`. A present value that does not exactly match one of the following keys returns `403`, including an empty value, a prefixed UUID, an unknown UUID or multiple values.
+
+|         `Authorization` value          |  Port   | UN/LOCODE |   Text    |
+|----------------------------------------|---------|-----------|-----------|
+| `7c9e6679-7425-40de-944b-e07fc1f90ae7` | Grimsby | `GBGSY`   | `GRIMSBY` |
+| `b3f1a2d4-5e68-4c1b-9a37-2d8e4f6a1c05` | Dover   | `GBDVR`   | `DOVER`   |
+
+[`InspectionPortResolver`](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/java/uk/gov/defra/trade/imports/fish/be/service/InspectionPortResolver.java) holds this fixed map. The UUID selects a port; it does not verify the caller's identity. There is no separate role check. The header does not apply to the [notification draft routes](api.md).
+
+MongoDB stores the code or text in `notification.arrival.portOfEntry`, not the header UUID. The list and count use an anchored, case-insensitive regular expression that allows whitespace around and between characters. Detail and document reads remove whitespace and uppercase the stored port before comparing it with the same two values. For example, ` g b g s y ` matches Grimsby but `Port of Grimsby` does not. Only `SUBMITTED` records are visible; creating a draft alone will not populate the list.
+
 ## List response
 
-`GET /consignments` returns `200` with `items`, the requested `limit` and `offset`, and `total`: the number of `SUBMITTED` consignments at the caller's port, ignoring `limit` and `offset`, so the UI can show "Showing x of y results". A port with no consignments, or an `offset` past the end, returns `200` with empty `items` (`total` is still the port-wide count). Absent fields are omitted rather than sent as `null`.
+`GET /consignments` returns `200` with `items`, the effective `limit`, the requested `offset` and `total`. The service honours limits of 1 to 10. Larger limits return `200` with `limit: 10` and at most 10 items. A limit below 1 or a negative offset returns `400`.
+
+`total` counts all `SUBMITTED` consignments at the caller's port, regardless of pagination. For example, with 46 matches, request offsets 0, 10, 20, 30 and 40 at the default limit and append each page. The last page contains six items and still reports `limit: 10` and `total: 46`. A port with no consignments or an offset at or beyond the end returns `200` with empty `items`. Absent fields are omitted rather than sent as `null`.
 
 ```json
 {
@@ -44,7 +66,7 @@ All three routes return stored data. A missing, draft or deleted reference retur
 }
 ```
 
-The query projects only these fields; fishery product weights, party EORI and contact details, and internal identifiers are not read or returned. See [`ConsignmentService`](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/java/uk/gov/defra/trade/imports/fish/be/service/ConsignmentService.java) for the query and `ConsignmentMapper` for the mapping.
+The list omits fishery product weights, party EORI and contact details, and internal identifiers. See [`ConsignmentService`](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/java/uk/gov/defra/trade/imports/fish/be/service/ConsignmentService.java) for the query and [`ConsignmentMapper`](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/java/uk/gov/defra/trade/imports/fish/be/service/ConsignmentMapper.java) for the mapping.
 
 ## Detail response
 
@@ -136,24 +158,3 @@ Weights are the importer's declared weights. The notification stores no separate
 ```
 
 Only the matching document entry is returned, not the full `documents` list. `transport.vesselName` is the carrying vessel, not the fishing vessel, and `arrival.portOfEntry` / `expectedArrivalDate` stand in for the certificate's port and date of landing. Catch area, catch dates, fishing licence, flag state, call sign and validating authority are not stored in V1 and are not returned. Party fields are copied by name, so any other stored party keys, internal identifiers, `creationRequest` and `declaration` are never returned.
-
-## How a token selects a port
-
-1. Verify the signature using the trusted issuer's public keys, check issuer and audience, require an expiry, and validate the time window. A missing or invalid bearer token returns `401`.
-2. Require `serviceId` to equal `trade-imports-fish-frontend` and `roles` to contain the exact entry `<currentRelationshipId>:CompetentAuthority:3`. A role on a different relationship or a different level does not count.
-3. Find exactly one six-field `relationships[]` entry whose first field equals `currentRelationshipId`. Its third field must be an allowlisted port name. Unknown names, missing roles, duplicate active relationships and malformed entries return `403` before a Mongo lookup.
-4. Resolve the name to accepted values: `Port of Grimsby` -> `GBGSY` / `GRIMSBY`; `Port of Dover` -> `GBDVR` / `DOVER`. The actual Dover relationship ID is not yet known; the ID in the signed token selects its active relationship entry, then the allowlisted name selects the values. Compare `portOfEntry` ignoring case and whitespace. The list query applies an anchored, case-insensitive Mongo regex before sort/skip/limit; detail and document normalize the stored value before checking it against the accepted set. `FELIXSTOWE` and `Port of Grimsby` are not accepted Mongo values.
-
-## Trusted issuer configuration
-
-Configure `INSPECTION_JWT_ISSUER` (the exact `iss`, including any trailing slash) and `INSPECTION_JWT_AUDIENCE` (the expected `aud`). Without both, the inspection routes deny access; this does not add authentication to the [notification draft routes](api.md). The `local` Spring profile defaults to the frontend stub's issuer `http://localhost:3007/131a35fb-0422-49c9-8753-15217cec5411/v2.0/` and audience `d6b8dacf-f58b-461b-b275-8ea3a75351a2`.
-
-By default, the backend discovers signing keys from the issuer. Set `INSPECTION_JWT_JWK_SET_URI` if the keys must be fetched at a different address, for example when the backend runs in Docker and the stub runs on the host. Use the stub's published JWKS path with a host reachable from the backend; keep the issuer equal to the token's `iss`. Use HTTPS for deployed issuers and key endpoints.
-
-With the backend running locally and a fresh token from the frontend in `PHA_TOKEN`:
-
-```powershell
-Invoke-RestMethod 'http://localhost:8085/consignments' -Headers @{ Authorization = "Bearer $env:PHA_TOKEN" }
-```
-
-For a successful Grimsby read, Mongo must contain a `SUBMITTED` notification with `notification.arrival.portOfEntry` matching `GBGSY` or `GRIMSBY` (case and whitespace ignored). Dover accepts `GBDVR` or `DOVER`. The [draft creation flow](api.md) alone does not produce submitted records.

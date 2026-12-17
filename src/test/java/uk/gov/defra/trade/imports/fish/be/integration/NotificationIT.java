@@ -2,6 +2,9 @@ package uk.gov.defra.trade.imports.fish.be.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.not;
+import static org.springframework.http.HttpHeaders.AUTHORIZATION;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -55,7 +58,6 @@ import org.testcontainers.utility.DockerImageName;
 
 import uk.gov.defra.trade.imports.fish.be.domain.NotificationAggregate;
 import uk.gov.defra.trade.imports.fish.be.domain.repository.NotificationRepository;
-import uk.gov.defra.trade.imports.fish.be.exceptions.InspectionForbiddenException;
 import uk.gov.defra.trade.imports.fish.be.exceptions.NotFoundException;
 import uk.gov.defra.trade.imports.fish.be.service.ConsignmentService;
 
@@ -141,7 +143,7 @@ class NotificationIT {
     }
 
     @Test
-    void inspectionPortFilterIgnoresCaseAndWhitespaceAndOnlyReadsSubmittedRecords() {
+    void inspectionPortFilterIgnoresCaseAndWhitespaceAndOnlyReadsSubmittedRecords() throws Exception {
         var records = mongoTemplate.getCollection("notifications");
         String id = UUID.randomUUID().toString();
         String ref = "GBN-FIS-26-GSY01";
@@ -196,8 +198,6 @@ class NotificationIT {
             });
             assertThat(item.documents()).hasSize(2).first()
                 .satisfies(document -> assertThat(document.documentId()).isEqualTo("doc-1"));
-            assertThat(consignments.findAll(Set.of("GBDVR", "DOVER"), 10, 0).items())
-                .noneMatch(other -> ref.equals(other.reference()));
             var detail = consignments.findByReference(grimsbyPorts, ref);
             assertThat(detail.reference()).isEqualTo(ref);
             assertThat(detail.arrival().expectedArrivalAt()).isEqualTo(Instant.parse("2026-11-30T06:00:00Z"));
@@ -227,10 +227,27 @@ class NotificationIT {
                 .isInstanceOf(NotFoundException.class);
             assertThatThrownBy(() -> consignments.findCatchCertificate(grimsbyPorts, ref, "doc-9"))
                 .isInstanceOf(NotFoundException.class);
-            assertThatThrownBy(() -> consignments.findByReference(Set.of("GBDVR", "DOVER"), ref))
-                .isInstanceOf(InspectionForbiddenException.class);
-            assertThatThrownBy(() -> consignments.findCatchCertificate(Set.of("GBDVR", "DOVER"), ref, "doc-9"))
-                .isInstanceOf(InspectionForbiddenException.class);
+
+            String doverId = "b3f1a2d4-5e68-4c1b-9a37-2d8e4f6a1c05";
+            String detailPath = "/consignments/" + ref;
+            String certificatePath = detailPath + "/documents/doc-1";
+            mockMvc.perform(get("/consignments").header(AUTHORIZATION, doverId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[*].reference", not(hasItem(ref))));
+            mockMvc.perform(get(detailPath).header(AUTHORIZATION, doverId)).andExpect(status().isForbidden());
+            mockMvc.perform(get(certificatePath).header(AUTHORIZATION, doverId)).andExpect(status().isForbidden());
+            mockMvc.perform(get(detailPath + "/documents/doc-9").header(AUTHORIZATION, doverId))
+                .andExpect(status().isForbidden());
+
+            records.updateOne(filter,
+                new Document("$set", new Document("notification.arrival.portOfEntry", " do ver ")));
+            mockMvc.perform(get("/consignments").header(AUTHORIZATION, doverId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[*].reference", hasItem(ref)));
+            mockMvc.perform(get(detailPath).header(AUTHORIZATION, doverId))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.reference").value(ref));
+            mockMvc.perform(get(certificatePath).header(AUTHORIZATION, doverId))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.documentId").value("doc-1"));
         } finally {
             records.deleteOne(filter);
         }

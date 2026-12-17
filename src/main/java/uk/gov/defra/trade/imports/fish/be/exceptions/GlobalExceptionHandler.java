@@ -5,6 +5,7 @@ import java.util.HashMap;
 import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -21,8 +22,8 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
  * Uses Spring 6 ProblemDetail (RFC 7807) for standardized error responses. Includes request trace
  * ID in error responses for log correlation.
  * <p>
- * CDP Compliance: - Structured error responses with trace ID - Proper HTTP status codes (400, 404,
- * 409, 500) - Validation errors with field-level details - Logs errors with trace ID for
+ * CDP Compliance: - Structured error responses with trace ID - Proper HTTP status codes
+ * - Validation errors with field-level details - Logs errors with trace ID for
  * troubleshooting
  */
 @RestControllerAdvice
@@ -32,12 +33,24 @@ public class GlobalExceptionHandler {
   private static final String MDC_TRACE_ID = "trace.id";
   private static final String TRACE_ID_PROPERTY = "traceId";
 
+  @ExceptionHandler(MissingRequestHeaderException.class)
+  public ProblemDetail handleMissingHeader(MissingRequestHeaderException ex) {
+    if (HttpHeaders.AUTHORIZATION.equalsIgnoreCase(ex.getHeaderName())) {
+      return inspectionAccessProblem(HttpStatus.UNAUTHORIZED, "unauthorized", "Authorization header is required");
+    }
+    return handleInvalidRequest(ex);
+  }
+
   @ExceptionHandler(InspectionForbiddenException.class)
   public ProblemDetail handleInspectionForbidden(InspectionForbiddenException ex) {
+    return inspectionAccessProblem(HttpStatus.FORBIDDEN, "forbidden", ex.getMessage());
+  }
+
+  private ProblemDetail inspectionAccessProblem(HttpStatus status, String type, String detail) {
     String traceId = MDC.get(MDC_TRACE_ID);
-    log.warn("Inspection access denied (trace: {})", traceId);
-    ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ex.getMessage());
-    problem.setType(URI.create("https://api.cdp.defra.cloud/problems/forbidden"));
+    log.warn("Inspection access denied: {} (trace: {})", status, traceId);
+    ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
+    problem.setType(URI.create("https://api.cdp.defra.cloud/problems/" + type));
     if (traceId != null) {
       problem.setProperty(TRACE_ID_PROPERTY, traceId);
     }
@@ -46,7 +59,6 @@ public class GlobalExceptionHandler {
 
   @ExceptionHandler({
       HttpMessageNotReadableException.class,
-      MissingRequestHeaderException.class,
       MethodArgumentTypeMismatchException.class
   })
   public ProblemDetail handleInvalidRequest(Exception ex) {

@@ -2,11 +2,6 @@
 # MongoDB URI should be set via MONGO_URI environment variable
 # (defaults are in application.yml)
 
-inspection:
-  jwt:
-    issuer: ${INSPECTION_JWT_ISSUER:http://localhost:3007/131a35fb-0422-49c9-8753-15217cec5411/v2.0/}
-    audience: ${INSPECTION_JWT_AUDIENCE:d6b8dacf-f58b-461b-b275-8ea3a75351a2}
-
 logging:
   level:
     root: DEBUG

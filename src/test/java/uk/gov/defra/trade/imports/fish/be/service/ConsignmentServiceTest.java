@@ -16,6 +16,8 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -148,16 +150,22 @@ class ConsignmentServiceTest {
         assertThatThrownBy(() -> service.findAll(GRIMSBY_PORTS, 10, -1)).isInstanceOf(BadRequestException.class);
     }
 
-    @Test
-    void pageSizeHasNoUpperBound() {
+    @ParameterizedTest
+    @CsvSource({"1, 1", "5, 5", "10, 10", "11, 10", "2147483647, 10"})
+    void capsQueryAndResponseAtTenWithoutChangingOffsetOrTotal(int requested, int expected) {
         when(mongoTemplate.find(any(Query.class), eq(NotificationAggregate.class)))
             .thenReturn(List.of(listedConsignment()));
+        when(mongoTemplate.count(any(Query.class), eq(NotificationAggregate.class))).thenReturn(46L);
 
-        assertThat(service.findAll(GRIMSBY_PORTS, Integer.MAX_VALUE, 0).limit()).isEqualTo(Integer.MAX_VALUE);
+        var response = service.findAll(GRIMSBY_PORTS, requested, 10);
 
+        assertThat(response.limit()).isEqualTo(expected);
+        assertThat(response.offset()).isEqualTo(10);
+        assertThat(response.total()).isEqualTo(46);
         ArgumentCaptor<Query> query = ArgumentCaptor.forClass(Query.class);
         verify(mongoTemplate).find(query.capture(), eq(NotificationAggregate.class));
-        assertThat(query.getValue().getLimit()).isEqualTo(Integer.MAX_VALUE);
+        assertThat(query.getValue().getLimit()).isEqualTo(expected);
+        assertThat(query.getValue().getSkip()).isEqualTo(10);
     }
 
     @Test

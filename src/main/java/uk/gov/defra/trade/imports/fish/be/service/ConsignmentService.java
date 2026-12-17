@@ -26,6 +26,7 @@ import uk.gov.defra.trade.imports.fish.be.exceptions.NotFoundException;
 @Service
 @RequiredArgsConstructor
 public class ConsignmentService {
+    private static final int MAX_PAGE_SIZE = 10;
     private static final String CATCH_CERTIFICATE = "CATCH_CERTIFICATE";
     private static final String PORT_OF_ENTRY_PATH = "notification.arrival.portOfEntry";
     private static final String[] LIST_FIELDS = {
@@ -48,12 +49,13 @@ public class ConsignmentService {
             throw new BadRequestException("offset must be zero or greater");
         }
 
+        int effectiveLimit = Math.min(limit, MAX_PAGE_SIZE);
         Criteria atPort = Criteria.where("status").is(NotificationStatus.SUBMITTED)
             .and(PORT_OF_ENTRY_PATH).regex(portValuesRegex(ports), "i");
         Query query = Query.query(atPort)
             .with(Sort.by(Sort.Order.desc("submittedAt"), Sort.Order.desc("id")))
             .skip(offset)
-            .limit(limit)
+            .limit(effectiveLimit)
             .withReadPreference(ReadPreference.primary());
         query.fields().include(LIST_FIELDS);
 
@@ -62,7 +64,7 @@ public class ConsignmentService {
             .toList();
         long total = mongoTemplate.count(
             Query.query(atPort).withReadPreference(ReadPreference.primary()), NotificationAggregate.class);
-        return new ConsignmentListResponse(items, limit, offset, total);
+        return new ConsignmentListResponse(items, effectiveLimit, offset, total);
     }
 
     public ConsignmentDetailResponse findByReference(Set<String> ports, String reference) {
