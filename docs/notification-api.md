@@ -90,16 +90,16 @@ The [bundled seed](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/
 An agent submission also sends a non-blank `agentName` from the signed-in agent's organisation. The draft must belong to that organisation and have `createdBy.actingAs: AGENT` from first save. The signer may differ from the creator. Agent submissions do not require a represented importer ID, and older drafts without agent creator metadata are not backfilled.
 
 - New drafts start at version `0`. Drafts stored without a token are returned as version `0` until their next save. A successful PATCH (including an unchanged answer) and a successful submission each increment the version atomically. A creation replay still returns the original draft at version `0` while the record is a draft.
-- The backend validates the proposed canonical record against the [submitted JSON Schema](../src/main/resources/schemas/fis-notification-submitted.schema.json), including the aggregate rules and formats. The positive declaration is an additional submission rule. There is no new time-window check on the saved expected arrival.
+- The backend validates the proposed canonical record against the [submitted JSON Schema](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/resources/schemas/fis-notification-submitted.schema.json), including the aggregate rules and formats. The positive declaration is an additional submission rule. There is no new time-window check on the saved expected arrival.
 - One guarded update writes `notification.declaration`, the server-set `acceptedAt` and `submittedAt`, `updatedAt`, the new version and `SUBMITTED` status. For agents it also writes `notification.agent.name` and `notification.responsibleParty: AGENT`. It preserves the other answers, identity and reference. No separate `receivedAt` is set in this increment. A failed operation does not change the draft.
 
-| Result | Response |
-| --- | --- |
-| Submitted, or same organisation, signer, reviewed version, declaration and agent name (if applicable) retried | `200` with the current canonical `SUBMITTED` record; timestamps and version do not change on replay |
-| Malformed request or unapproved declaration | `400` problem detail |
-| Notification not found | `404` problem detail |
-| Different organisation, mismatched agent capacity, invalid state, stale version or conflicting retry | `409` problem detail |
-| Draft not ready | `422` problem detail with an `errors` map keyed by JSON Pointer (for example `/notification/commodities`), without saved answer values |
+|                                                    Result                                                     |                                                                Response                                                                |
+|---------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------|
+| Submitted, or same organisation, signer, reviewed version, declaration and agent name (if applicable) retried | `200` with the current canonical `SUBMITTED` record; timestamps and version do not change on replay                                    |
+| Malformed request or unapproved declaration                                                                   | `400` problem detail                                                                                                                   |
+| Notification not found                                                                                        | `404` problem detail                                                                                                                   |
+| Different organisation, mismatched agent capacity, invalid state, stale version or conflicting retry          | `409` problem detail                                                                                                                   |
+| Draft not ready                                                                                               | `422` problem detail with an `errors` map keyed by JSON Pointer (for example `/notification/commodities`), without saved answer values |
 
 `GET /notifications/{id}` reads from the primary so it returns the saved submission without waiting for secondary replication. Ordinary draft PATCH cannot edit it.
 
