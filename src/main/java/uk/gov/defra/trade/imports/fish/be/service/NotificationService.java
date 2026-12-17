@@ -5,6 +5,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -53,6 +54,9 @@ public class NotificationService {
             NotificationAggregate notification = new NotificationAggregate(id, referenceNumberGenerator.generate(),
                 NotificationStatus.DRAFT, request.organisationId(), createdAt, createdAt,
                 request.notification().transport().mode());
+            if (request.createdBy() != null) {
+                notification.setCreatedBy(request.createdBy().metadata());
+            }
             try {
                 NotificationAggregate saved = repository.insert(notification);
                 meterRegistry.counter("notification_created").increment();
@@ -73,15 +77,15 @@ public class NotificationService {
     }
 
     public NotificationAggregate findById(UUID id) {
-        return repository.findById(id.toString())
-            .orElseThrow(() -> new NotFoundException("Notification not found with id: " + id));
+        var notification = mongoTemplate.findOne(primaryById(id), NotificationAggregate.class);
+        if (notification == null) {
+            throw new NotFoundException("Notification not found with id: " + id);
+        }
+        return notification;
     }
 
     public NotificationAggregate update(UUID id, PatchNotificationRequest request) {
-        Query query = Query.query(Criteria.where("_id").is(id.toString())
-            .and("organisationId").is(request.organisationId())
-            .and("status").is(NotificationStatus.DRAFT))
-            .withReadPreference(ReadPreference.primary());
+        Query query = ownedDraft(id, request.organisationId());
         var fields = request.notification();
         Update update = new Update();
         if (fields.transport() != null) {
@@ -109,7 +113,7 @@ public class NotificationService {
             var commodities = commodityReferenceData.resolveSelections(fields.commodities());
             update.set("notification.commodities", commodities);
         }
-        update.currentDate("updatedAt");
+        update.inc("concurrencyToken", 1).currentDate("updatedAt");
 
         NotificationAggregate updated = mongoTemplate.findAndModify(query, update,
             FindAndModifyOptions.options().returnNew(true), NotificationAggregate.class);
@@ -124,6 +128,15 @@ public class NotificationService {
         return updated;
     }
 
+    static Query ownedDraft(UUID id, String organisationId) {
+        return primaryById(id).addCriteria(Criteria.where("organisationId").is(organisationId)
+            .and("status").is(NotificationStatus.DRAFT));
+    }
+
+    static Query primaryById(UUID id) {
+        return Query.query(Criteria.where("_id").is(id.toString())).withReadPreference(ReadPreference.primary());
+    }
+
     private CreationResult replay(NotificationAggregate notification, SaveNotificationRequest request) {
         var originalRequest = notification.getCreationRequest();
         if (originalRequest == null) {
@@ -132,6 +145,8 @@ public class NotificationService {
         if (notification.getStatus() != NotificationStatus.DRAFT
             || !notification.getOrganisationId().equals(request.organisationId())
             || !originalRequest.organisationId().equals(request.organisationId())
+            || !Objects.equals(notification.getCreatedBy(),
+                request.createdBy() == null ? null : request.createdBy().metadata())
             || originalRequest.notification().transport().mode() != request.notification().transport().mode()) {
             throw new ConflictException("Idempotency key has already been used with a different request");
         }
@@ -139,6 +154,7 @@ public class NotificationService {
         NotificationAggregate original = new NotificationAggregate(notification.getId(), notification.getReference(),
             notification.getStatus(), notification.getOrganisationId(), notification.getCreatedAt(),
             notification.getCreatedAt(), originalRequest.notification().transport().mode());
+        original.setCreatedBy(notification.getCreatedBy());
         return new CreationResult(original, false);
     }
 }

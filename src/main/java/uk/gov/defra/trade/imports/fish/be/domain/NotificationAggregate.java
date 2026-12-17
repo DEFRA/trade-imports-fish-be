@@ -48,7 +48,12 @@ public class NotificationAggregate {
         this.organisationId = organisationId;
         this.createdAt = createdAt;
         this.updatedAt = updatedAt;
+        this.concurrencyToken = 0;
         this.notification = new Notification(new Notification.Transport(mode));
         this.creationRequest = new CreationRequest(organisationId, this.notification);
+    }
+
+    public int version() {
+        return concurrencyToken == null ? 0 : concurrencyToken;
     }
 }

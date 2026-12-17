@@ -1,6 +1,6 @@
 # Notification draft API contract
 
-This document records the backend API contract for transport, arrival, country-of-export and commodity details. The POST/GET/PATCH contract is implemented; frontend integration and shared-environment deployment remain separate work.
+This document records the backend API contract for draft details and submission. For the completed declaration flow, see [Submission](#submission-fisb-67).
 
 ## Investigated baseline
 
@@ -64,9 +64,10 @@ Writes use `Content-Type: application/json`; successes use `application/json`. T
 }
 ```
 
-Only those fields are accepted at their respective levels in this POST request:
+The POST request accepts these fields:
 
 - `organisationId`: required, a non-blank JSON string. On PATCH it is an ownership assertion, never an editable field.
+- `createdBy`: optional creation-only metadata. It contains a non-blank `userId` and `actingAs` equal to `IMPORTER` or `AGENT`. The frontend supplies it from the authenticated agent session on first save, not from form fields. It is returned unchanged and must match on a creation replay.
 - `notification`: required, a non-null object.
 - `notification.transport`: required, a non-null object.
 - `notification.transport.mode`: required, a non-null string equal to one of the three canonical values, case-sensitive.
@@ -220,7 +221,7 @@ Run the targeted MongoDB journey and mapping checks using the existing isolated 
 mvn -Dit.test=NotificationIT failsafe:integration-test failsafe:verify
 ```
 
-The schema checks use `com.networknt:json-schema-validator:1.5.9` with test scope, Draft 2020-12 and format assertions enabled. Schemas are loaded from the classpath with a base location so their relative identifiers resolve locally. No runtime validator was added.
+The schema checks use `com.networknt:json-schema-validator:1.5.9` with Draft 2020-12 and format assertions enabled. Schemas are loaded from the classpath with a base location so their relative identifiers resolve locally. FISB-67 also uses this validator at runtime for submission; it is not applied to incomplete drafts.
 
 Implementation proceeded through failing creation, storage-metadata, PATCH-preservation, non-draft-guard, exact-mode and media-type tests before their corresponding changes. The controller test mapper uses Spring's ProblemDetail mixin, matching the production field-error response.
 
@@ -310,7 +311,7 @@ Backend validation uses the existing isolated tests. This ticket does not provis
 - The separate frontend change, its presentation-mapping choices, owner and compatible release version.
 - Shared-environment rollout and rollback arrangements, including suitability of existing datasets without a legacy migration.
 - External BTMS/CDS confirmation of the existing reference format, already identified in PR #7; this ticket does not change that format.
-- Ownership of the deferred runtime aggregate validator and later submission-specific validation.
+- Ownership of the deferred runtime aggregate validator. Submission-specific validation is described below.
 - Arrival (FISB-73), for Jason: who sets `borderControlPost`, from which reference data, and when is it reconciled after the port of entry changes?
 - Arrival (FISB-73), for Jason: where should a stored arrival that is now in the past be caught, for example at submission?
 - Arrival (FISB-73), for Jason: the frontend's seeded port-of-entry options are seaports only, so an air freight importer cannot choose an airport. Who owns the port and airport reference data, and when will it replace the seeded list?
@@ -389,3 +390,27 @@ Only when `ENVIRONMENT` is explicitly set to `local`, `dev`, `test`, `perf-test`
 The bundled `src/main/resources/reference-data/commodities.json` seed retains the commodity and species fields used for code validation and name lookup from the [Defra importer frontend seed at `cff57c8`](https://github.com/DEFRA/trade-imports-fish-importer-fe/blob/cff57c8b64ee39d8b26ec45e0f1350b140ca2b61/src/server/services/reference-data/commodities.json), under the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/). Keep it aligned when updating the frontend seed.
 
 `NotificationIT` verifies valid writes, including when a scientific name is unavailable, and that PATCH returns `400` without changing any saved fields for unknown codes, invalid pairings and duplicates. `CommodityReferenceDataTest` verifies API precedence, caching, fallback and retry behavior.
+
+## Submission (FISB-67)
+
+`POST /notifications/{id}/submit` submits an existing draft. It does not create a draft or accept changes to its saved answers. The JSON body contains `organisationId`, `acceptedByUserId`, the integer `concurrencyToken` returned for the version shown to the user, and `declaration`. New submissions require `"optionVersion": "v1"` and exactly one accepted statement: `{ "code": "IMPORT_NOTIFICATION_DECLARATION", "accepted": true }`. The frontend server supplies the organisation and signer from its authenticated session, not from form fields.
+
+An agent submission also sends a non-blank `agentName` from the signed-in agent's organisation. The draft must belong to that organisation and have `createdBy.actingAs: AGENT` from first save. The signer may differ from the creator. Agent submissions do not require a represented importer ID, and older drafts without agent creator metadata are not backfilled.
+
+- New drafts start at version `0`. Drafts stored without a token are returned as version `0` until their next save. A successful PATCH (including an unchanged answer) and a successful submission each increment the version atomically. A creation replay still returns the original draft at version `0` while the record is a draft.
+- The backend validates the proposed canonical record against the [submitted JSON Schema](../src/main/resources/schemas/fis-notification-submitted.schema.json), including the aggregate rules and formats. The positive declaration is an additional submission rule. There is no new time-window check on the saved expected arrival.
+- One guarded update writes `notification.declaration`, the server-set `acceptedAt` and `submittedAt`, `updatedAt`, the new version and `SUBMITTED` status. For agents it also writes `notification.agent.name` and `notification.responsibleParty: AGENT`. It preserves the other answers, identity and reference. No separate `receivedAt` is set in this increment. A failed operation does not change the draft.
+
+| Result | Response |
+| --- | --- |
+| Submitted, or same organisation, signer, reviewed version, declaration and agent name (if applicable) retried | `200` with the current canonical `SUBMITTED` record; timestamps and version do not change on replay |
+| Malformed request or unapproved declaration | `400` problem detail |
+| Notification not found | `404` problem detail |
+| Different organisation, mismatched agent capacity, invalid state, stale version or conflicting retry | `409` problem detail |
+| Draft not ready | `422` problem detail with an `errors` map keyed by JSON Pointer (for example `/notification/commodities`), without saved answer values |
+
+`GET /notifications/{id}` reads from the primary so it returns the saved submission without waiting for secondary replication. Ordinary draft PATCH cannot edit it.
+
+The submit route is always registered and needs no submission-specific configuration. Deploy matching declaration versions in the frontend and backend. Restrict access to the deployed API to trusted callers: it checks the organisation and recorded capacity but does not independently authenticate the creator, signer or agent name asserted by the frontend. All backend instances must advance the draft version.
+
+The HTTP integration tests use the standard submission contract without overrides. They create drafts and save arrival, export/CHED and commodity details through the API before submitting EU and rest-of-world notifications. They check that stale versions are rejected and saved answers survive submission unchanged. They also cover agent submission with a different signer from the creator, rejection of a different agency or an older draft, and retry and failure behaviour.
