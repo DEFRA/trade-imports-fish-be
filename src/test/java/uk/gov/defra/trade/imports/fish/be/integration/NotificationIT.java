@@ -11,7 +11,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static uk.gov.defra.trade.imports.fish.be.NotificationSchemaAssertions.assertAggregate;
+import static uk.gov.defra.trade.imports.fish.be.NotificationSchemaAssertions.assertSubmitted;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.jayway.jsonpath.JsonPath;
@@ -31,6 +33,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executors;
 import java.util.stream.Stream;
 import org.assertj.core.api.SoftAssertions;
 import org.bson.Document;
@@ -56,6 +59,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.testcontainers.containers.MongoDBContainer;
 import org.testcontainers.utility.DockerImageName;
 
@@ -146,6 +150,245 @@ class NotificationIT {
         Clock fixedClock() {
             return Clock.fixed(Instant.parse("2026-11-01T00:00:00Z"), ZoneOffset.UTC);
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"FR", "IS"})
+    void submitsACompleteDraftAndReadsBackTheSameNotification(String country) throws Exception {
+        String id = createCompleteDraft(country);
+        var draft = readNotification(id);
+        assertThat(draft.path("concurrencyToken").intValue()).isEqualTo(2);
+
+        mockMvc.perform(submit(id, 1)).andExpect(status().isConflict());
+        assertThat(readNotification(id)).isEqualTo(draft);
+
+        String submitted = mockMvc.perform(submit(id, 2))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.concurrencyToken").value(3))
+            .andExpect(jsonPath("$.status").value("SUBMITTED"))
+            .andExpect(jsonPath("$.reference").value(draft.path("reference").asText()))
+            .andExpect(jsonPath("$.notification.declaration.acceptedByUserId").value("test-signer"))
+            .andExpect(jsonPath("$.notification.declaration.optionVersion").value("v1"))
+            .andExpect(jsonPath("$.notification.declaration.statements.length()").value(1))
+            .andExpect(jsonPath("$.notification.declaration.statements[0].code").value("IMPORT_NOTIFICATION_DECLARATION"))
+            .andExpect(jsonPath("$.notification.declaration.acceptedAt").value("2026-11-01T00:00:00Z"))
+            .andExpect(jsonPath("$.submittedAt").value("2026-11-01T00:00:00Z"))
+            .andReturn().getResponse().getContentAsString();
+
+        assertSubmitted(submitted);
+        var saved = new ObjectMapper().readTree(submitted);
+        assertThat(readNotification(id)).isEqualTo(saved);
+        var savedAnswers = (ObjectNode) saved.path("notification");
+        savedAnswers.remove("declaration");
+        assertThat(savedAnswers).isEqualTo(draft.path("notification"));
+    }
+
+    @Test
+    void submitsAnAgencyDraftWithTheAgentWhoActuallyAcceptedTheDeclaration() throws Exception {
+        String firstSave = """
+            {
+              "organisationId":"harbourgate",
+              "createdBy":{"userId":"priya","actingAs":"AGENT"},
+              "notification":{"transport":{"mode":"AIR_FREIGHT"}}
+            }
+            """;
+        String id = createCompleteDraft("FR", "harbourgate", firstSave);
+        var draft = readNotification(id);
+        assertThat(draft.path("createdBy").path("userId").asText()).isEqualTo("priya");
+        assertThat(draft.path("createdBy").path("actingAs").asText()).isEqualTo("AGENT");
+        assertThat(draft.path("notification").has("declaration")).isFalse();
+        mockMvc.perform(post("/notifications").header("Idempotency-Key", id)
+                .contentType(MediaType.APPLICATION_JSON).content(firstSave))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.createdBy.userId").value("priya"))
+            .andExpect(jsonPath("$.concurrencyToken").value(0));
+        mockMvc.perform(post("/notifications").header("Idempotency-Key", id)
+                .contentType(MediaType.APPLICATION_JSON).content(firstSave.replace("priya", "sam")))
+            .andExpect(status().isConflict());
+
+        int version = draft.path("concurrencyToken").intValue();
+        var body = (ObjectNode) new ObjectMapper().readTree(submissionBody(version));
+        body.put("organisationId", "another-agency");
+        body.put("agentName", "Another agency");
+        mockMvc.perform(submit(id, version).content(body.toString())).andExpect(status().isConflict());
+        assertThat(readNotification(id)).isEqualTo(draft);
+
+        body.put("organisationId", "harbourgate")
+            .put("acceptedByUserId", "sam")
+            .put("agentName", "Harbourgate Customs Services Ltd");
+        String submitted = mockMvc.perform(submit(id, version).content(body.toString()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("SUBMITTED"))
+            .andExpect(jsonPath("$.reference").value(draft.path("reference").asText()))
+            .andExpect(jsonPath("$.organisationId").value("harbourgate"))
+            .andExpect(jsonPath("$.importerOrganisationId").doesNotExist())
+            .andExpect(jsonPath("$.createdBy.userId").value("priya"))
+            .andExpect(jsonPath("$.createdBy.actingAs").value("AGENT"))
+            .andExpect(jsonPath("$.notification.agent.name").value("Harbourgate Customs Services Ltd"))
+            .andExpect(jsonPath("$.notification.responsibleParty").value("AGENT"))
+            .andExpect(jsonPath("$.notification.declaration.acceptedByUserId").value("sam"))
+            .andReturn().getResponse().getContentAsString();
+
+        assertSubmitted(submitted);
+        var saved = new ObjectMapper().readTree(submitted);
+        assertThat(readNotification(id)).isEqualTo(saved);
+        var retried = mockMvc.perform(submit(id, version).content(body.toString())).andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        assertThat(new ObjectMapper().readTree(retried)).isEqualTo(saved);
+    }
+
+    @Test
+    void retriesAnIdenticalSubmissionWithoutOverwritingTheDeclaration() throws Exception {
+        String id = createCompleteDraft();
+        int version = readNotification(id).path("concurrencyToken").intValue();
+        String submitted = mockMvc.perform(submit(id, version)).andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+
+        String replayed = mockMvc.perform(submit(id, version)).andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        mockMvc.perform(submit(id, version).content(submissionBody(version).replace("test-signer", "other-signer")))
+            .andExpect(status().isConflict());
+        mockMvc.perform(patch("/notifications/{id}", id).contentType(MediaType.APPLICATION_JSON)
+                .content(body("ROAD_VEHICLE")))
+            .andExpect(status().isConflict());
+
+        var mapper = new ObjectMapper();
+        assertThat(mapper.readTree(replayed)).isEqualTo(mapper.readTree(submitted));
+        assertThat(readNotification(id)).isEqualTo(mapper.readTree(submitted));
+    }
+
+    @Test
+    void reportsTheChedFieldForAnEuDraftWithoutRecordingTheDeclaration() throws Exception {
+        String id = createCompleteDraft();
+        mongoTemplate.getCollection("notifications").updateOne(new org.bson.Document("_id", id),
+            new org.bson.Document("$set", new org.bson.Document("notification.countryOfExport", "FR")
+                .append("notification.exportRegion", "EU")));
+        var draft = readNotification(id);
+
+        mockMvc.perform(submit(id, draft.path("concurrencyToken").intValue())
+                .header("x-cdp-request-id", "submit-validation-trace"))
+            .andExpect(status().isUnprocessableEntity())
+            .andExpect(jsonPath("$.errors['/notification/ched']").isString())
+            .andExpect(jsonPath("$.traceId").value("submit-validation-trace"));
+
+        assertThat(readNotification(id)).isEqualTo(draft);
+    }
+
+    @Test
+    void rejectsMalformedOrUnapprovedDeclarationsWithoutSubmitting() throws Exception {
+        String id = createCompleteDraft();
+        var draft = readNotification(id);
+        int version = draft.path("concurrencyToken").intValue();
+        String body = submissionBody(version);
+        String[] invalidBodies = {
+            body.replace("\"accepted\":true", "\"accepted\":\"true\""),
+            body.replace("\"concurrencyToken\":" + version, "\"concurrencyToken\":" + version + ".9"),
+            body.replace("\"accepted\":true", "\"accepted\":false"),
+            body.replace("{\"code\":\"IMPORT_NOTIFICATION_DECLARATION\",\"accepted\":true}", ""),
+            body.replace("\"statements\":[", "\"statements\":[{\"code\":\"IMPORT_NOTIFICATION_DECLARATION\",\"accepted\":true},"),
+            body.replace("IMPORT_NOTIFICATION_DECLARATION", "NOT_REQUIRED"),
+            body.replace("\"v1\"", "\"unknown-version\"")
+        };
+        for (String invalid : invalidBodies) {
+            mockMvc.perform(submit(id, version).content(invalid)).andExpect(status().isBadRequest());
+        }
+        assertThat(readNotification(id)).isEqualTo(draft);
+    }
+
+    @Test
+    void reportsMissingSubmissionFieldsWithoutChangingTheIncompleteDraft() throws Exception {
+        String id = UUID.randomUUID().toString();
+        assertThat(create(id)).isEqualTo(201);
+        var draft = readNotification(id);
+
+        mockMvc.perform(submit(id, draft.path("concurrencyToken").intValue()))
+            .andExpect(status().isUnprocessableEntity())
+            .andExpect(jsonPath("$.errors['/notification/arrival']").isString())
+            .andExpect(jsonPath("$.errors['/notification/commodities']").isString());
+
+        assertThat(readNotification(id)).isEqualTo(draft);
+    }
+
+    @Test
+    void leavesAnIncompleteAgentDraftUnchangedAfterSubmissionValidationFails() throws Exception {
+        String id = UUID.randomUUID().toString();
+        mockMvc.perform(post("/notifications").header("Idempotency-Key", id)
+            .contentType(MediaType.APPLICATION_JSON).content("""
+                {
+                  "organisationId":"represented-importer",
+                  "createdBy":{"userId":"test-agent","actingAs":"AGENT"},
+                  "notification":{"transport":{"mode":"AIR_FREIGHT"}}
+                }
+                """)).andExpect(status().isCreated());
+        var draft = readNotification(id);
+        var body = (ObjectNode) new ObjectMapper().readTree(submissionBody(0));
+        body.put("agentName", "Harbourgate Customs Services Ltd");
+
+        mockMvc.perform(submit(id, 0).content(body.toString()))
+            .andExpect(status().isUnprocessableEntity())
+            .andExpect(jsonPath("$.errors['/notification/arrival']").isString())
+            .andExpect(jsonPath("$.errors['/notification/commodities']").isString());
+
+        assertThat(readNotification(id)).isEqualTo(draft);
+    }
+
+    @Test
+    void rejectsAgentSubmissionOfAnOlderDraftEvenFromItsOwningOrganisation() throws Exception {
+        String id = createCompleteDraft();
+        var draft = readNotification(id);
+        int version = draft.path("concurrencyToken").intValue();
+        var body = (ObjectNode) new ObjectMapper().readTree(submissionBody(version));
+        body.put("agentName", "Harbourgate Customs Services Ltd");
+
+        mockMvc.perform(submit(id, version).content(body.toString())).andExpect(status().isConflict());
+        assertThat(readNotification(id)).isEqualTo(draft);
+    }
+
+    @Test
+    void rejectsSubmissionOfTheReviewedVersionAfterTheDraftIsEdited() throws Exception {
+        String id = createCompleteDraft();
+        mongoTemplate.getCollection("notifications").updateOne(new org.bson.Document("_id", id),
+            new org.bson.Document("$unset", new org.bson.Document("concurrencyToken", "")));
+        var reviewedToken = readNotification(id).path("concurrencyToken");
+        assertThat(reviewedToken.isIntegralNumber()).isTrue();
+        int reviewedVersion = reviewedToken.intValue();
+        mockMvc.perform(patch("/notifications/{id}", id).contentType(MediaType.APPLICATION_JSON)
+                .content(body("ROAD_VEHICLE")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.concurrencyToken").value(reviewedVersion + 1));
+        var newerDraft = readNotification(id);
+
+        mockMvc.perform(submit(id, reviewedVersion)).andExpect(status().isConflict());
+        assertThat(readNotification(id)).isEqualTo(newerDraft);
+    }
+
+    @Test
+    void submittingAndEditingTheSameDraftCannotBothSucceed() throws Exception {
+        String id = createCompleteDraft();
+        int version = readNotification(id).path("concurrencyToken").intValue();
+
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var submission = executor.submit(() -> mockMvc.perform(submit(id, version)).andReturn().getResponse());
+            var edit = executor.submit(() -> mockMvc.perform(patch("/notifications/{id}", id)
+                .contentType(MediaType.APPLICATION_JSON).content(body("ROAD_VEHICLE"))).andReturn().getResponse());
+
+            var submitResponse = submission.get();
+            var editResponse = edit.get();
+            assertThat(new int[]{submitResponse.getStatus(), editResponse.getStatus()})
+                .containsExactlyInAnyOrder(200, 409);
+            var winningResponse = submitResponse.getStatus() == 200 ? submitResponse : editResponse;
+            assertThat(readNotification(id)).isEqualTo(new ObjectMapper().readTree(winningResponse.getContentAsString()));
+        }
+    }
+
+    @Test
+    void doesNotSubmitADeletedNotification() throws Exception {
+        String id = UUID.randomUUID().toString();
+        assertThat(create(id)).isEqualTo(201);
+        mongoTemplate.getCollection("notifications").updateOne(new org.bson.Document("_id", id),
+            new org.bson.Document("$set", new org.bson.Document("status", "DELETED")));
+
+        mockMvc.perform(submit(id, 0)).andExpect(status().isConflict());
     }
 
     @Test
@@ -753,6 +996,7 @@ class NotificationIT {
             Instant saveTime = Instant.parse(actual.path("updatedAt").asText());
             assertThat(saveTime).isAfterOrEqualTo(previousSaveTime);
             expected.set("updatedAt", actual.path("updatedAt"));
+            expected.put("concurrencyToken", save + 1);
             assertThat(actual).isEqualTo(expected);
             assertAggregate(patched);
             String read = mockMvc.perform(get("/notifications/{id}", id)).andExpect(status().isOk())
@@ -951,6 +1195,72 @@ class NotificationIT {
         } catch (Exception exception) {
             throw new IllegalStateException("Unable to perform test request", exception);
         }
+    }
+
+    private String createCompleteDraft() throws Exception {
+        return createCompleteDraft("IS");
+    }
+
+    private String createCompleteDraft(String country) throws Exception {
+        return createCompleteDraft(country, "represented-importer", body("AIR_FREIGHT"));
+    }
+
+    private String createCompleteDraft(String country, String owner, String creationBody) throws Exception {
+        String id = UUID.randomUUID().toString();
+        mockMvc.perform(post("/notifications").header("Idempotency-Key", id)
+            .contentType(MediaType.APPLICATION_JSON).content(creationBody)).andExpect(status().isCreated());
+        String ched = country.equals("IS") ? """
+            , "ched": {"reference": "CHEDP.GB.2026.1234567"}
+            """ : "";
+        mockMvc.perform(patch("/notifications/{id}", id).contentType(MediaType.APPLICATION_JSON).content("""
+            {
+              "organisationId": "%s",
+              "notification": {
+                "arrival": {"portOfEntry": "FELIXSTOWE", "expectedArrivalDate": "2026-11-30",
+                  "expectedArrivalTime": "06:00"},
+                "countryOfExport": "%s"%s
+              }
+            }
+            """.formatted(owner, country, ched))).andExpect(status().isOk())
+            .andExpect(jsonPath("$.concurrencyToken").value(1));
+        mockMvc.perform(patch("/notifications/{id}", id).contentType(MediaType.APPLICATION_JSON).content("""
+            {
+              "organisationId": "%s",
+              "notification": {
+                "commodities": [{
+                  "commodityCode": "03024400", "description": "Mackerel", "totalNetWeightKg": 12.5,
+                  "species": [{"speciesCode": "MAC", "commonName": "Atlantic mackerel",
+                    "scientificName": "Scomber scombrus", "netWeightKg": 12.5}]
+                }]
+              }
+            }
+            """.formatted(owner))).andExpect(status().isOk()).andExpect(jsonPath("$.concurrencyToken").value(2));
+        return id;
+    }
+
+    private JsonNode readNotification(String id) throws Exception {
+        String json = mockMvc.perform(get("/notifications/{id}", id)).andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        return new ObjectMapper().readTree(json);
+    }
+
+    private MockHttpServletRequestBuilder submit(String id, int version) {
+        return post("/notifications/{id}/submit", id).contentType(MediaType.APPLICATION_JSON)
+            .content(submissionBody(version));
+    }
+
+    private String submissionBody(int version) {
+        return """
+                {
+                  "organisationId":"represented-importer",
+                  "acceptedByUserId":"test-signer",
+                  "concurrencyToken":%d,
+                  "declaration":{
+                    "optionVersion":"v1",
+                    "statements":[{"code":"IMPORT_NOTIFICATION_DECLARATION","accepted":true}]
+                  }
+                }
+                """.formatted(version);
     }
 
     private String body(String mode) {

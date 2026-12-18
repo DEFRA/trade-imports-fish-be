@@ -1,6 +1,6 @@
 # API & Routes
 
-The [notification API](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/java/uk/gov/defra/trade/imports/fish/be/controller/NotificationController.java) creates, reads and partially updates fish import notification drafts. It does not expose list, delete or submit routes. The [notification draft API contract](notification-api.md) records the detailed field rules and design decisions.
+The [notification API](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/java/uk/gov/defra/trade/imports/fish/be/controller/NotificationController.java) creates, reads and partially updates fish import notification drafts. See the [submission contract](notification-api.md#submission-fisb-67) for `POST /notifications/{id}/submit`. The API does not expose list or delete routes.
 
 The local base URL is `http://localhost:8085`. Swagger UI is at `/swagger-ui.html`, and the OpenAPI definition is at `/v3/api-docs`. Send `application/json` for POST and PATCH; `application/merge-patch+json` is not accepted. Successful responses return JSON. See [Error Handling](error-handling.md) for error response bodies and [Monitoring & Observability](monitoring.md#actuator-endpoints) for Actuator routes.
 
@@ -22,10 +22,11 @@ POST requires the `Idempotency-Key` header. The key and the `{id}` path paramete
 
 POST accepts exactly these fields:
 
-|             Field             |                              Accepted values                              |
-|-------------------------------|---------------------------------------------------------------------------|
-| `organisationId`              | A non-blank JSON string. Numbers and booleans are not coerced to strings. |
-| `notification.transport.mode` | `VESSEL`, `AIR_FREIGHT` or `ROAD_VEHICLE` (case-sensitive)                |
+|             Field             |                                            Accepted values                                             |
+|-------------------------------|--------------------------------------------------------------------------------------------------------|
+| `organisationId`              | A non-blank JSON string. Numbers and booleans are not coerced to strings.                              |
+| `createdBy`                   | Optional first-save metadata with a non-blank string `userId` and `actingAs` of `IMPORTER` or `AGENT`. |
+| `notification.transport.mode` | `VESSEL`, `AIR_FREIGHT` or `ROAD_VEHICLE` (case-sensitive)                                             |
 
 PATCH requires `organisationId`, with the same rules, and a `notification` object containing at least one of these sections:
 
@@ -41,7 +42,7 @@ Unknown fields are rejected at every level. This includes the legacy flat `trans
 
 ### Create or replay a draft
 
-Use the journey UUID as the `Idempotency-Key`. Both a first save and a successful replay return `Location: /notifications/{id}` and a notification body. Reusing the key with the original organisation and transport mode returns the original creation representation, even after an update: it contains only the original transport mode and sets `updatedAt` to `createdAt`. Reusing it with different values returns `409 Conflict`. Use GET to retrieve the current notification.
+Use the journey UUID as the `Idempotency-Key`. Both a first save and a successful replay return `Location: /notifications/{id}` and a notification body. Reusing the key with the original organisation, transport mode and creator metadata returns the original creation representation, even after an update. Its notification content contains only the original transport mode and `updatedAt` is set to `createdAt`. Reusing the key with different values returns `409 Conflict`. Use GET to retrieve the current notification.
 
 ```bash
 ID=$(uuidgen)

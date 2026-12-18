@@ -22,8 +22,8 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
  * Uses Spring 6 ProblemDetail (RFC 7807) for standardized error responses. Includes request trace
  * ID in error responses for log correlation.
  * <p>
- * CDP Compliance: - Structured error responses with trace ID - Proper HTTP status codes
- * - Validation errors with field-level details - Logs errors with trace ID for
+ * CDP Compliance: - Structured error responses with trace ID - Proper HTTP status codes (400, 404,
+ * 409, 500) - Validation errors with field-level details - Logs errors with trace ID for
  * troubleshooting
  */
 @RestControllerAdvice
@@ -32,6 +32,9 @@ public class GlobalExceptionHandler {
 
   private static final String MDC_TRACE_ID = "trace.id";
   private static final String TRACE_ID_PROPERTY = "traceId";
+  private static final URI VALIDATION_ERROR_TYPE =
+      URI.create("https://api.cdp.defra.cloud/problems/validation-error");
+  private static final String VALIDATION_ERROR_TITLE = "Validation Error";
 
   @ExceptionHandler(MissingRequestHeaderException.class)
   public ProblemDetail handleMissingHeader(MissingRequestHeaderException ex) {
@@ -76,8 +79,8 @@ public class GlobalExceptionHandler {
 
   private ProblemDetail validationError(String detail, String traceId) {
     ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, detail);
-    problemDetail.setType(URI.create("https://api.cdp.defra.cloud/problems/validation-error"));
-    problemDetail.setTitle("Validation Error");
+    problemDetail.setType(VALIDATION_ERROR_TYPE);
+    problemDetail.setTitle(VALIDATION_ERROR_TITLE);
     if (traceId != null) {
       problemDetail.setProperty(TRACE_ID_PROPERTY, traceId);
     }
@@ -121,6 +124,20 @@ public class GlobalExceptionHandler {
       problemDetail.setProperty(TRACE_ID_PROPERTY, traceId);
     }
     return problemDetail;
+  }
+
+  @ExceptionHandler(SubmissionValidationException.class)
+  public ProblemDetail handleSubmissionValidation(SubmissionValidationException ex) {
+    String traceId = MDC.get(MDC_TRACE_ID);
+    log.warn("Notification submission validation failed (trace: {})", traceId);
+    ProblemDetail problem = ProblemDetail.forStatusAndDetail(ex.getStatus(), ex.getMessage());
+    problem.setType(VALIDATION_ERROR_TYPE);
+    problem.setTitle(VALIDATION_ERROR_TITLE);
+    if (traceId != null) {
+      problem.setProperty(TRACE_ID_PROPERTY, traceId);
+    }
+    problem.setProperty("errors", ex.getErrors());
+    return problem;
   }
 
   /**
