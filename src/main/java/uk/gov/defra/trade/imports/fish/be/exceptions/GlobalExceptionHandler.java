@@ -5,6 +5,7 @@ import java.util.HashMap;
 import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -35,16 +36,49 @@ public class GlobalExceptionHandler {
       URI.create("https://api.cdp.defra.cloud/problems/validation-error");
   private static final String VALIDATION_ERROR_TITLE = "Validation Error";
 
+  @ExceptionHandler(MissingRequestHeaderException.class)
+  public ProblemDetail handleMissingHeader(MissingRequestHeaderException ex) {
+    if (HttpHeaders.AUTHORIZATION.equalsIgnoreCase(ex.getHeaderName())) {
+      return inspectionAccessProblem(HttpStatus.UNAUTHORIZED, "unauthorized", "Authorization header is required");
+    }
+    return handleInvalidRequest(ex);
+  }
+
+  @ExceptionHandler(InspectionForbiddenException.class)
+  public ProblemDetail handleInspectionForbidden(InspectionForbiddenException ex) {
+    return inspectionAccessProblem(HttpStatus.FORBIDDEN, "forbidden", ex.getMessage());
+  }
+
+  private ProblemDetail inspectionAccessProblem(HttpStatus status, String type, String detail) {
+    String traceId = MDC.get(MDC_TRACE_ID);
+    log.warn("Inspection access denied: {} (trace: {})", status, traceId);
+    ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
+    problem.setType(URI.create("https://api.cdp.defra.cloud/problems/" + type));
+    if (traceId != null) {
+      problem.setProperty(TRACE_ID_PROPERTY, traceId);
+    }
+    return problem;
+  }
+
   @ExceptionHandler({
       HttpMessageNotReadableException.class,
-      MissingRequestHeaderException.class,
       MethodArgumentTypeMismatchException.class
   })
   public ProblemDetail handleInvalidRequest(Exception ex) {
     String traceId = MDC.get(MDC_TRACE_ID);
     log.warn("Invalid request (trace: {}): {}", traceId, ex.getClass().getSimpleName());
-    ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST,
-        "Check the request body, identifiers and required headers");
+    return validationError("Check the request body, identifiers and required headers", traceId);
+  }
+
+  @ExceptionHandler(BadRequestException.class)
+  public ProblemDetail handleBadRequest(BadRequestException ex) {
+    String traceId = MDC.get(MDC_TRACE_ID);
+    log.warn("Invalid request (trace: {}): {}", traceId, ex.getMessage());
+    return validationError(ex.getMessage(), traceId);
+  }
+
+  private ProblemDetail validationError(String detail, String traceId) {
+    ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, detail);
     problemDetail.setType(VALIDATION_ERROR_TYPE);
     problemDetail.setTitle(VALIDATION_ERROR_TITLE);
     if (traceId != null) {
@@ -74,21 +108,8 @@ public class GlobalExceptionHandler {
     String traceId = MDC.get(MDC_TRACE_ID);
     log.warn("Validation error (trace: {}): {}", traceId, ex.getMessage());
 
-    ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(
-        HttpStatus.BAD_REQUEST,
-        "Validation failed for one or more fields"
-    );
-
-    problemDetail.setType(VALIDATION_ERROR_TYPE);
-    problemDetail.setTitle(VALIDATION_ERROR_TITLE);
-
-    // Add trace ID for log correlation
-    if (traceId != null) {
-      problemDetail.setProperty(TRACE_ID_PROPERTY, traceId);
-    }
-
+    ProblemDetail problemDetail = validationError("Validation failed for one or more fields", traceId);
     problemDetail.setProperty("errors", errors);
-
     return problemDetail;
   }
 

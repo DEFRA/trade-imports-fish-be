@@ -9,7 +9,7 @@ This document records the backend API contract for draft details and submission.
 - The inspected backend branch, `feature/FISB-73-arrival-details`, points at that same commit. It has no arrival implementation changes.
 - The existing controller accepts flat `organisationId` / `transportMethod` requests and returns the MongoDB-mapped domain object. The service already provides first-save idempotency, reference collision retries and guarded atomic updates.
 - The existing `creationTransportMethod` is persisted but hidden from JSON. A creation replay after an update reconstructs the original response; a read returns current state.
-- The aggregate and submitted schemas are present, but no runtime code reads them. The Java status enum currently contains only `DRAFT`; schema-defined submission/deletion states are not implemented.
+- At that baseline the schemas were not read at runtime and the status enum contained only `DRAFT`. Submission now validates against the submitted schema, and `NotificationStatus` has `DRAFT`, `SUBMITTED` and `DELETED`; only submission writes `SUBMITTED`.
 - The accessible frontend was inspected at commit `56cd39d`, on `feature/FISB-73-consignment-details`. Its client validates flat responses; its session service recovers a committed creation whose response was lost using GET before save. It was not modified.
 - No glossary or ADR directory existed on the inspected backend branch. The accompanying [glossary](https://github.com/DEFRA/trade-imports-fish-be/blob/main/GLOSSARY.md), [canonical notification contract ADR](adr/0001-canonical-notification-contract.md), and [idempotent creation replay ADR](adr/0002-idempotent-creation-replay.md) establish the agreed terminology and architectural decisions.
 
@@ -398,16 +398,18 @@ The bundled `src/main/resources/reference-data/commodities.json` seed retains th
 An agent submission also sends a non-blank `agentName` from the signed-in agent's organisation. The draft must belong to that organisation and have `createdBy.actingAs: AGENT` from first save. The signer may differ from the creator. Agent submissions do not require a represented importer ID, and older drafts without agent creator metadata are not backfilled.
 
 - New drafts start at version `0`. Drafts stored without a token are returned as version `0` until their next save. A successful PATCH (including an unchanged answer) and a successful submission each increment the version atomically. A creation replay still returns the original draft at version `0` while the record is a draft.
-- The backend validates the proposed canonical record against the [submitted JSON Schema](../src/main/resources/schemas/fis-notification-submitted.schema.json), including the aggregate rules and formats. The positive declaration is an additional submission rule. There is no new time-window check on the saved expected arrival.
+- The backend validates the proposed canonical record against the [submitted JSON Schema](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/resources/schemas/fis-notification-submitted.schema.json), including the aggregate rules and formats. The positive declaration is an additional submission rule. There is no new time-window check on the saved expected arrival.
 - One guarded update writes `notification.declaration`, the server-set `acceptedAt` and `submittedAt`, `updatedAt`, the new version and `SUBMITTED` status. For agents it also writes `notification.agent.name` and `notification.responsibleParty: AGENT`. It preserves the other answers, identity and reference. No separate `receivedAt` is set in this increment. A failed operation does not change the draft.
 
-| Result | Response |
-| --- | --- |
-| Submitted, or same organisation, signer, reviewed version, declaration and agent name (if applicable) retried | `200` with the current canonical `SUBMITTED` record; timestamps and version do not change on replay |
-| Malformed request or unapproved declaration | `400` problem detail |
-| Notification not found | `404` problem detail |
-| Different organisation, mismatched agent capacity, invalid state, stale version or conflicting retry | `409` problem detail |
-| Draft not ready | `422` problem detail with an `errors` map keyed by JSON Pointer (for example `/notification/commodities`), without saved answer values |
+|                                                    Result                                                     |                                                                Response                                                                |
+|---------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------|
+| Submitted, or same organisation, signer, reviewed version, declaration and agent name (if applicable) retried | `200` with the current canonical `SUBMITTED` record; timestamps and version do not change on replay                                    |
+| Malformed request or unapproved declaration                                                                   | `400` problem detail                                                                                                                   |
+| Notification not found                                                                                        | `404` problem detail                                                                                                                   |
+| Different organisation, mismatched agent capacity, invalid state, stale version or conflicting retry          | `409` problem detail                                                                                                                   |
+| Draft not ready                                                                                               | `422` problem detail with an `errors` map keyed by JSON Pointer (for example `/notification/commodities`), without saved answer values |
+
+Each `422` error value reads `Does not meet the submission requirement: <schema keyword>`. Request bodies that fail bean validation or have wrongly typed fields (for example a non-integer `concurrencyToken`, a non-boolean `accepted`, or a blank `agentName`) return `400`.
 
 `GET /notifications/{id}` reads from the primary so it returns the saved submission without waiting for secondary replication. Ordinary draft PATCH cannot edit it.
 

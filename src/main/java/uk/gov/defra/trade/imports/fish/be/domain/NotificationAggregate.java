@@ -9,10 +9,13 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.index.CompoundIndex;
 import org.springframework.data.mongodb.core.index.Indexed;
 import org.springframework.data.mongodb.core.mapping.Document;
 
 @Document(collection = "notifications")
+@CompoundIndex(name = "inspection_submitted_port",
+    def = "{'status': 1, 'submittedAt': -1, '_id': -1, 'notification.arrival.portOfEntry': 1}")
 @Data
 @NoArgsConstructor
 public class NotificationAggregate {
