@@ -76,7 +76,7 @@ final class ConsignmentMapper {
             text(document, "reviewStatus"),
             arrival == null ? null : new ArrivalPortAndDate(arrival.portOfEntry(), arrival.expectedArrivalDate()),
             transport == null ? null : new CertificateTransport(
-                transport.mode() == null ? null : transport.mode().name(), transport.vesselName(),
+                transportModeName(transport), transport.vesselName(),
                 transport.imoNumber(), transport.containerNumbers(), transport.transportDocumentReference()),
             notification.countryOfExport(),
             toPartyWithAddress(notification.exporter()),
@@ -94,12 +94,10 @@ final class ConsignmentMapper {
             text(party, "eori"), text(party, "email"), text(party, "phone"), toAddress(party.get("address")));
     }
 
-    @SuppressWarnings("unchecked")
     private static Address toAddress(Object value) {
-        if (!(value instanceof Map<?, ?> raw)) {
+        if (!(value instanceof Map<?, ?> address)) {
             return null;
         }
-        var address = (Map<String, Object>) raw;
         return new Address(text(address, "addressLine1"), text(address, "addressLine2"),
             text(address, "townOrCity"), text(address, "county"), text(address, "postcode"),
             text(address, "countryCode"));
@@ -138,8 +136,12 @@ final class ConsignmentMapper {
 
     private static TransportSummary toTransportSummary(Notification.Transport transport) {
         return transport == null ? null : new TransportSummary(
-            transport.mode() == null ? null : transport.mode().name(),
+            transportModeName(transport),
             transport.vesselName(), transport.imoNumber(), transport.containerNumbers());
+    }
+
+    private static String transportModeName(Notification.Transport transport) {
+        return transport.mode() == null ? null : transport.mode().name();
     }
 
     private static String statusName(NotificationAggregate consignment) {
@@ -174,7 +176,7 @@ final class ConsignmentMapper {
             .toList();
     }
 
-    private static String text(Map<String, Object> source, String key) {
+    private static String text(Map<?, ?> source, String key) {
         return source.get(key) instanceof String value ? value : null;
     }
 }

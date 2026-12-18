@@ -5,6 +5,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
@@ -29,6 +31,9 @@ public class ConsignmentService {
     private static final int MAX_PAGE_SIZE = 10;
     private static final String CATCH_CERTIFICATE = "CATCH_CERTIFICATE";
     private static final String PORT_OF_ENTRY_PATH = "notification.arrival.portOfEntry";
+    // Java whitespace controls and Unicode separators, including non-breaking spaces, in both regex engines.
+    private static final Pattern PORT_WHITESPACE = Pattern.compile("[\\x09-\\x0D\\x1C-\\x1F\\p{Z}]");
+    private static final String PORT_GAP = PORT_WHITESPACE.pattern() + "*";
     private static final String[] LIST_FIELDS = {
         "reference", "status", "notification.arrival.expectedArrivalAt", "notification.importer.name",
         "notification.countryOfExport",
@@ -104,19 +109,15 @@ public class ConsignmentService {
             .map(ConsignmentService::normalizePort)
             .map(port -> port.chars()
                 .mapToObj(character -> String.valueOf((char) character))
-                .collect(java.util.stream.Collectors.joining("\\s*")))
-            .collect(java.util.stream.Collectors.joining("|"));
-        return "^\\s*(?:" + alternatives + ")\\s*$";
+                .collect(Collectors.joining(PORT_GAP)))
+            .collect(Collectors.joining("|"));
+        return "^" + PORT_GAP + "(?:" + alternatives + ")" + PORT_GAP + "$";
     }
 
     private static String normalizePort(String port) {
         if (port == null) {
             return "";
         }
-        StringBuilder normalized = new StringBuilder();
-        port.codePoints()
-            .filter(character -> !Character.isWhitespace(character) && !Character.isSpaceChar(character))
-            .forEach(normalized::appendCodePoint);
-        return normalized.toString().toUpperCase(Locale.ROOT);
+        return PORT_WHITESPACE.matcher(port).replaceAll("").toUpperCase(Locale.ROOT);
     }
 }

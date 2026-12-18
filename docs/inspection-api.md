@@ -28,7 +28,7 @@ Invoke-RestMethod 'http://localhost:8085/consignments' -Headers $headers
 
 [`InspectionPortResolver`](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/java/uk/gov/defra/trade/imports/fish/be/service/InspectionPortResolver.java) holds this fixed map. The UUID selects a port; it does not verify the caller's identity. There is no separate role check. The header does not apply to the [notification draft routes](api.md).
 
-MongoDB stores the code or text in `notification.arrival.portOfEntry`, not the header UUID. The list and count use an anchored, case-insensitive regular expression that allows whitespace around and between characters. Detail and document reads remove whitespace and uppercase the stored port before comparing it with the same two values. For example, ` g b g s y ` matches Grimsby but `Port of Grimsby` does not. Only `SUBMITTED` records are visible; creating a draft alone will not populate the list.
+MongoDB stores the code or text in `notification.arrival.portOfEntry`, not the header UUID. All three routes ignore case and whitespace around and between characters in the stored port, including non-breaking spaces and other Unicode separators. For example, ` g b g s y ` matches Grimsby but `Port of Grimsby` does not. Only `SUBMITTED` records are visible; creating a draft alone will not populate the list.
 
 ## List response
 
@@ -106,6 +106,8 @@ Weights are the importer's declared weights. The notification stores no separate
 ## Catch certificate response
 
 `GET /consignments/{reference}/documents/{documentId}` returns `200` with the matching catch certificate entry plus the consignment data a certificate page shows. Full party addresses and contact details are returned **only** on this route. Absent fields are omitted rather than sent as `null`.
+
+**Document ID assumption:** The lookup assumes each `documentId` is unique across all document types within a notification. The [notification schema](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/resources/schemas/fis-notification-aggregate.schema.json) does not enforce this. The service checks the type of the first entry with the requested ID and returns `404` if it is not a catch certificate.
 
 ```json
 {

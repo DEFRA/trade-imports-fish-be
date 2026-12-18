@@ -70,8 +70,10 @@ class ConsignmentServiceTest {
         assertThat(query.getValue().getQueryObject()).containsEntry("status", NotificationStatus.SUBMITTED);
         Pattern portPattern = (Pattern) query.getValue().getQueryObject()
             .get("notification.arrival.portOfEntry");
-        assertThat(portPattern.pattern())
-            .contains("G\\s*B\\s*G\\s*S\\s*Y", "G\\s*R\\s*I\\s*M\\s*S\\s*B\\s*Y");
+        assertThat(" g b\tG\u00a0s Y ").matches(portPattern);
+        assertThat("\u2003G r i m s b y\u202f").matches(portPattern);
+        assertThat("Port of Grimsby").doesNotMatch(portPattern);
+        assertThat("GBGSY2").doesNotMatch(portPattern);
         assertThat(portPattern.flags()).isEqualTo(Pattern.CASE_INSENSITIVE);
         assertThat(query.getValue().getSkip()).isEqualTo(20);
         assertThat(query.getValue().getLimit()).isEqualTo(10);
@@ -94,10 +96,13 @@ class ConsignmentServiceTest {
 
         service.findAll(GRIMSBY_PORTS, 2, 2);
 
+        ArgumentCaptor<Query> page = ArgumentCaptor.forClass(Query.class);
         ArgumentCaptor<Query> count = ArgumentCaptor.forClass(Query.class);
+        verify(mongoTemplate).find(page.capture(), eq(NotificationAggregate.class));
         verify(mongoTemplate).count(count.capture(), eq(NotificationAggregate.class));
-        assertThat(count.getValue().getQueryObject()).containsEntry("status", NotificationStatus.SUBMITTED)
-            .containsKey("notification.arrival.portOfEntry");
+        assertThat(count.getValue().getQueryObject()).isEqualTo(page.getValue().getQueryObject());
+        assertThat(page.getValue().getSkip()).isEqualTo(2);
+        assertThat(page.getValue().getLimit()).isEqualTo(2);
         assertThat(count.getValue().getSkip()).isZero();
         assertThat(count.getValue().getLimit()).isZero();
     }
