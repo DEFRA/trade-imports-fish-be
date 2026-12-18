@@ -2,7 +2,6 @@ package uk.gov.defra.trade.imports.fish.be.service;
 
 import com.mongodb.ReadPreference;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -32,8 +31,7 @@ public class ConsignmentService {
     private static final String CATCH_CERTIFICATE = "CATCH_CERTIFICATE";
     private static final String PORT_OF_ENTRY_PATH = "notification.arrival.portOfEntry";
     // Java whitespace controls and Unicode separators, including non-breaking spaces, in both regex engines.
-    private static final Pattern PORT_WHITESPACE = Pattern.compile("[\\x09-\\x0D\\x1C-\\x1F\\p{Z}]");
-    private static final String PORT_GAP = PORT_WHITESPACE.pattern() + "*";
+    private static final String PORT_WHITESPACE = "[\\x09-\\x0D\\x1C-\\x1F\\p{Z}]*";
     private static final String[] LIST_FIELDS = {
         "reference", "status", "notification.arrival.expectedArrivalAt", "notification.importer.name",
         "notification.countryOfExport",
@@ -56,7 +54,7 @@ public class ConsignmentService {
 
         int effectiveLimit = Math.min(limit, MAX_PAGE_SIZE);
         Criteria atPort = Criteria.where("status").is(NotificationStatus.SUBMITTED)
-            .and(PORT_OF_ENTRY_PATH).regex(portValuesRegex(ports), "i");
+            .and(PORT_OF_ENTRY_PATH).regex(portPattern(ports));
         Query query = Query.query(atPort)
             .with(Sort.by(Sort.Order.desc("submittedAt"), Sort.Order.desc("id")))
             .skip(offset)
@@ -86,9 +84,9 @@ public class ConsignmentService {
 
         List<Map<String, Object>> documents = consignment.getNotification().documents();
         Map<String, Object> certificate = documents == null ? null : documents.stream()
-            .filter(document -> document != null && documentId.equals(document.get("documentId")))
+            .filter(document -> document != null && CATCH_CERTIFICATE.equals(document.get("documentType")))
+            .filter(document -> documentId.equals(document.get("documentId")))
             .findFirst()
-            .filter(document -> CATCH_CERTIFICATE.equals(document.get("documentType")))
             .orElse(null);
         if (certificate == null) {
             throw new NotFoundException("Document not found with id: " + documentId);
@@ -98,26 +96,16 @@ public class ConsignmentService {
 
     private static void requireAtPort(Set<String> ports, NotificationAggregate consignment) {
         var notification = consignment.getNotification();
-        if (notification == null || notification.arrival() == null
-            || !ports.contains(normalizePort(notification.arrival().portOfEntry()))) {
+        String port = notification == null || notification.arrival() == null
+            ? null : notification.arrival().portOfEntry();
+        if (port == null || !portPattern(ports).matcher(port).matches()) {
             throw new InspectionForbiddenException();
         }
     }
 
-    private static String portValuesRegex(Set<String> ports) {
-        String alternatives = ports.stream()
-            .map(ConsignmentService::normalizePort)
-            .map(port -> port.chars()
-                .mapToObj(character -> String.valueOf((char) character))
-                .collect(Collectors.joining(PORT_GAP)))
-            .collect(Collectors.joining("|"));
-        return "^" + PORT_GAP + "(?:" + alternatives + ")" + PORT_GAP + "$";
-    }
-
-    private static String normalizePort(String port) {
-        if (port == null) {
-            return "";
-        }
-        return PORT_WHITESPACE.matcher(port).replaceAll("").toUpperCase(Locale.ROOT);
+    private static Pattern portPattern(Set<String> ports) {
+        String aliases = ports.stream().map(Pattern::quote).collect(Collectors.joining("|"));
+        return Pattern.compile("^" + PORT_WHITESPACE + "(?:" + aliases + ")" + PORT_WHITESPACE + "\\z",
+            Pattern.CASE_INSENSITIVE);
     }
 }

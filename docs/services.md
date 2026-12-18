@@ -6,6 +6,8 @@
 
 [`NotificationAggregate`](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/java/uk/gov/defra/trade/imports/fish/be/domain/NotificationAggregate.java) maps to the `notifications` collection. The canonical journey UUID is stored as the string `_id`; it is not a MongoDB ObjectId. `reference` has a unique index, created automatically with the default [MongoDB configuration](configuration.md#mongodb). A record stays `DRAFT` until [submission](notification-api.md#submission-fisb-67) succeeds.
 
+The [inspection list](inspection-api.md#list-response) uses the `inspection_submitted_port` compound index. It starts with `status`, then `submittedAt` and `_id` in descending order so MongoDB can read submitted records in page order. The final key, `notification.arrival.portOfEntry`, lets MongoDB check the port from the index. The exact count can still examine all submitted index entries because the port comparison ignores case and surrounding whitespace.
+
 `createdAt` is set from the application clock in UTC at millisecond precision, and `updatedAt` starts at the same instant. Notification content is stored in the nested `notification` field, using the same paths as the API JSON.
 
 The document also stores a private `creationRequest` containing the organisation ID and nested notification content accepted at creation (currently the transport mode). It is stored outside `notification`, is not serialized to JSON and is not changed by updates. [ADR 0002](adr/0002-idempotent-creation-replay.md) records this decision.

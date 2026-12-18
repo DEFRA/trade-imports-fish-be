@@ -28,7 +28,7 @@ Invoke-RestMethod 'http://localhost:8085/consignments' -Headers $headers
 
 [`InspectionPortResolver`](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/java/uk/gov/defra/trade/imports/fish/be/service/InspectionPortResolver.java) holds this fixed map. The UUID selects a port; it does not verify the caller's identity. There is no separate role check. The header does not apply to the [notification draft routes](api.md).
 
-MongoDB stores the code or text in `notification.arrival.portOfEntry`, not the header UUID. All three routes ignore case and whitespace around and between characters in the stored port, including non-breaking spaces and other Unicode separators. For example, ` g b g s y ` matches Grimsby but `Port of Grimsby` does not. Only `SUBMITTED` records are visible; creating a draft alone will not populate the list.
+MongoDB stores the code or name in `notification.arrival.portOfEntry`, not the header UUID. All three routes ignore case and leading or trailing whitespace in the stored port, including non-breaking spaces and other Unicode separators. For example, ` gbgsy ` and `Grimsby` match Grimsby, but `GB GSY` and `Port of Grimsby` do not. Only `SUBMITTED` records are visible; creating a draft alone will not populate the list.
 
 ## List response
 
@@ -104,6 +104,8 @@ The list omits fishery product weights, party EORI and contact details, and inte
 Weights are the importer's declared weights. The notification stores no separate catch certificate, processing statement or non-manipulation declaration weights, so none are returned. Agent, exporter, contact details, addresses, `submittedAt`, CHED, border control post, fishery product weights and internal identifiers are not read or returned. The port of entry is read only to make the access decision.
 
 ## Catch certificate response
+
+If multiple document types share a `documentId`, the route selects the first `CATCH_CERTIFICATE` with that ID, regardless of where other types appear in the list.
 
 `GET /consignments/{reference}/documents/{documentId}` returns `200` with the matching catch certificate entry plus the consignment data a certificate page shows. Full party addresses and contact details are returned **only** on this route. Absent fields are omitted rather than sent as `null`.
 
