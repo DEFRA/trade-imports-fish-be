@@ -15,7 +15,7 @@ Content-Type: application/json
 {"organisationId":"importer-123","uploadId":"30be473a-9fc7-4b42-9873-aeb26c33b1a2"}
 ```
 
-The [upload ID](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/java/uk/gov/defra/trade/imports/fish/be/controller/dto/RegisterUploadRequest.java) must be a UUID string in `8-4-4-4-12` hexadecimal form. It is stored and matched case-sensitively: use the exact value CDP Uploader returns for registration, saving results and deleting a file. Two spellings that differ only by case are treated as different upload IDs. The `{uploadId}` path variable is bound with its original casing and must match the same format, as must the `{id}` and `{notificationId}` notification path variables, which are lowercased when bound. Shortened forms such as `1-1-1-1-1` are rejected with `400` (see [`StrictUuidEditor`](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/java/uk/gov/defra/trade/imports/fish/be/configuration/StrictUuidEditor.java)).
+The [upload ID](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/java/uk/gov/defra/trade/imports/fish/be/controller/dto/RegisterUploadRequest.java) must be a UUID string in `8-4-4-4-12` hexadecimal form. It is case-insensitive: the backend lowercases it before storing or matching it, so two spellings that differ only by case refer to the same upload, and GET returns it in lowercase. The `{uploadId}` path variable on the POST and DELETE document-set routes is bound as [`UuidText`](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/java/uk/gov/defra/trade/imports/fish/be/controller/dto/UuidText.java), which accepts only the same format in either case; the service lowercases it. The `{id}` and `{notificationId}` notification path variables must also match, and are lowercased when bound. Shortened forms such as `1-1-1-1-1` are rejected with `400` (see [`StrictUuidEditor`](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/java/uk/gov/defra/trade/imports/fish/be/configuration/StrictUuidEditor.java)).
 
 Registration returns `201 Created` with no body or `Location` header. It does not create a document set. A notification can have several sessions, but registering the exact ID already used by a session or a saved document set returns `409`, even for the same notification. A saved set still blocks registration after its upload session has been cleaned up.
 
@@ -103,7 +103,7 @@ GET returns the stored `uploadId` unchanged. Previously saved non-UUID upload ID
 
 ## Remove a file from a document set
 
-Use `DELETE /document-uploads/{uploadId}/document-sets/files/{fileId}?organisationId=...` with the file UUID, not the filename. The file ID in the path is case-insensitive; GET still returns it in lowercase.
+Use `DELETE /document-uploads/{uploadId}/document-sets/files/{fileId}?organisationId=...` with the file UUID, not the filename. The service lowercases the file ID in the path before matching, so it is case-insensitive; GET still returns it in lowercase. The controller does not validate the file ID's format, so a malformed value matches no file and returns `404`.
 
 ```http
 DELETE /document-uploads/30be473a-9fc7-4b42-9873-aeb26c33b1a2/document-sets/files/5ab132be-5f7f-41fc-93c4-123020d57b60?organisationId=importer-123

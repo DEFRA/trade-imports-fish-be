@@ -83,17 +83,19 @@ public class DocumentService {
 
     public void register(UUID notificationId, RegisterUploadRequest request) {
         var notification = findOwnedNotification(notificationId, request.organisationId());
-        if (documentSets.existsByUploadId(request.uploadId())) {
+        var uploadId = normaliseUuid(request.uploadId());
+        if (documentSets.existsByUploadId(uploadId)) {
             throw new ConflictException("A document set already exists for the uploadId");
         }
         try {
-            uploadSessions.insert(new UploadSession(request.uploadId(), notification.getId(), clock.instant()));
+            uploadSessions.insert(new UploadSession(uploadId, notification.getId(), clock.instant()));
         } catch (DuplicateKeyException _) {
             throw new ConflictException("An upload session already exists for the uploadId");
         }
     }
 
-    public boolean createDocumentSet(String uploadId, CreateDocumentSetRequest request) {
+    public boolean createDocumentSet(String requestedUploadId, CreateDocumentSetRequest request) {
+        var uploadId = normaliseUuid(requestedUploadId);
         var files = request.files().stream().map(UploadedFileFields::toDomain).toList();
         var existing = documentSets.findByUploadId(uploadId);
         if (existing.isPresent()) {
@@ -153,8 +155,9 @@ public class DocumentService {
         }
     }
 
-    public void removeFile(String uploadId, String fileId, String organisationId) {
-        var normalisedFileId = fileId.toLowerCase(Locale.ROOT);
+    public void removeFile(String requestedUploadId, String fileId, String organisationId) {
+        var uploadId = normaliseUuid(requestedUploadId);
+        var normalisedFileId = normaliseUuid(fileId);
         try (var clientSession = mongoTemplate.getMongoDatabaseFactory().getSession(ClientSessionOptions.builder().build())) {
             var operations = mongoTemplate.withSession(clientSession);
             clientSession.withTransaction(() -> {
@@ -267,6 +270,10 @@ public class DocumentService {
             throw new ConflictException("Upload already has a document set with different results");
         }
         return false;
+    }
+
+    private static String normaliseUuid(String value) {
+        return value.toLowerCase(Locale.ROOT);
     }
 
     private static Query primaryQuery(Criteria criteria) {

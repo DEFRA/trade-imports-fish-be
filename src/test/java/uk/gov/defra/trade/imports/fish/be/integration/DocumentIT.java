@@ -155,27 +155,26 @@ class DocumentIT extends IntegrationBase {
     }
 
     @Test
-    void preservesUploadUuidCaseAcrossRegistrationSaveReadAndDelete() throws Exception {
+    void matchesUploadUuidsCaseInsensitivelyAndStoresThemInLowercase() throws Exception {
         String notificationId = UUID.randomUUID().toString();
         String otherNotificationId = UUID.randomUUID().toString();
         String uploadId = "30BE473A-9FC7-4B42-9873-AEB26C33B1A2";
-        String otherUploadId = uploadId.toLowerCase(Locale.ROOT);
+        String lowercaseUploadId = uploadId.toLowerCase(Locale.ROOT);
+        String mixedCaseUploadId = "30be473a-9FC7-4b42-9873-aeb26c33B1A2";
         create(notificationId);
         create(otherNotificationId);
         registerUpload(notificationId, uploadId, 201);
+        registerUpload(otherNotificationId, lowercaseUploadId, 409);
+        assertThat(mongoTemplate.getCollection("document_upload_sessions")
+            .find(new Document("_id", lowercaseUploadId)).first()).containsEntry("notificationId", notificationId);
 
-        postDocumentSet(otherUploadId, COMPLETE_SET).andExpect(status().isNotFound());
-        postDocumentSet(uploadId, COMPLETE_SET).andExpect(status().isCreated());
-        removeFile(otherUploadId, COMPLETE_FILE_ID, "represented-importer").andExpect(status().isNotFound());
-
-        registerUpload(otherNotificationId, otherUploadId, 201);
-        postDocumentSet(otherUploadId, COMPLETE_SET).andExpect(status().isCreated());
+        postDocumentSet(lowercaseUploadId, COMPLETE_SET).andExpect(status().isCreated());
+        postDocumentSet(mixedCaseUploadId, COMPLETE_SET).andExpect(status().isOk());
         getDocuments(notificationId, "represented-importer")
-            .andExpect(jsonPath("$.documents[0].uploadId").value(uploadId));
+            .andExpect(jsonPath("$.documents[0].uploadId").value(lowercaseUploadId));
 
-        removeFile(uploadId, COMPLETE_FILE_ID, "represented-importer").andExpect(status().isNoContent());
-        getDocuments(otherNotificationId, "represented-importer")
-            .andExpect(jsonPath("$.documents[0].uploadId").value(otherUploadId));
+        removeFile(mixedCaseUploadId, COMPLETE_FILE_ID, "represented-importer").andExpect(status().isNoContent());
+        assertThat(deletedAt(lowercaseUploadId, COMPLETE_FILE_ID)).isNotNull();
     }
 
     @Test
