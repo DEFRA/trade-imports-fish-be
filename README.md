@@ -19,9 +19,10 @@ A Docker Compose template is in [compose.yml](compose.yml).
 
 A local environment with:
 
-- Floci for AWS services (S3, SQS)
+- Floci for AWS services (S3, SQS, DynamoDB)
 - Redis
 - MongoDB
+- CDP Uploader
 - This service.
 - A commented out frontend example.
 
@@ -29,17 +30,41 @@ A local environment with:
 docker compose --profile services up --build -d
 ```
 
+The [Floci startup hook](compose/floci/start.d/10-setup-resources.sh) sends AWS CLI
+requests to `http://127.0.0.1:4566` inside the Floci container, not to AWS. CDP
+Uploader uses full queue URLs with the Docker hostname `floci`.
+
+Compose runs the latest CDP Uploader, which stores upload sessions in the DynamoDB
+table `cdp-uploader-session` (created by the startup hook) and only writes to
+buckets listed in `CONSUMER_BUCKETS`. Compose points `DYNAMODB_ENDPOINT` at Floci
+and allows the `trade-imports-fish-documents` bucket.
+
+If Floci was already running when the startup hook changed, `docker compose up`
+does not rerun it. To provision missing queues and buckets without restarting
+Floci, run:
+
+```bash
+docker compose exec -T floci sh /etc/floci/init/start.d/10-setup-resources.sh
+docker compose up -d cdp-uploader
+```
+
+If Floci fails to start, check `docker compose logs floci` for hook errors.
+
 A more extensive setup is available
 in [github.com/DEFRA/cdp-local-environment](https://github.com/DEFRA/cdp-local-environment)
 
 ### MongoDB
 
+Saving final upload results requires a MongoDB deployment that supports transactions.
+A standalone MongoDB server cannot save DocumentSets.
+
 #### MongoDB via Docker
 
-Run infrastructure services (MongoDB and Floci):
+Run infrastructure services (MongoDB, Floci, Redis). Compose initializes MongoDB as a
+single-member replica set:
 
 ```bash
-docker compose up -d mongodb floci
+docker compose up -d mongodb floci redis
 ```
 
 #### MongoDB locally
@@ -48,16 +73,27 @@ Alternatively install MongoDB locally:
 
 - Install [MongoDB](https://www.mongodb.com/docs/manual/tutorial/#installation) on your local
   machine
-- Start MongoDB:
+- Start MongoDB as a single-member replica set:
 
 ```bash
-sudo mongod --dbpath ~/mongodb-cdp
+mkdir -p ~/mongodb-cdp
+mongod --dbpath ~/mongodb-cdp --replSet rs0 --bind_ip localhost
 ```
+
+In another terminal, initialize the replica set once:
+
+```bash
+mongosh --eval 'rs.initiate({_id: "rs0", members: [{_id: 0, host: "localhost:27017"}]})'
+```
+
+For an app running on the host, activate the `local` profile so the default URI
+connects directly to the local replica set member.
 
 #### MongoDB in CDP environments
 
-In CDP environments a MongoDB instance is already set up
-and the credentials exposed as enviromment variables.
+In CDP environments a MongoDB instance is already set up and the credentials
+are exposed as environment variables. Verify that the deployment supports
+multi-document transactions before enabling final upload saves.
 
 ### Inspect MongoDB
 
