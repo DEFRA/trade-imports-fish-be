@@ -109,7 +109,7 @@ If multiple document types share a `documentId`, the route selects the first `CA
 
 `GET /consignments/{reference}/documents/{documentId}` returns `200` with the matching catch certificate entry plus the consignment data a certificate page shows. Full party addresses and contact details are returned **only** on this route. Absent fields are omitted rather than sent as `null`.
 
-**Document ID assumption:** The lookup assumes each `documentId` is unique across all document types within a notification. The [notification schema](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/resources/schemas/fis-notification-aggregate.schema.json) does not enforce this. The service checks the type of the first entry with the requested ID and returns `404` if it is not a catch certificate.
+**Document ID lookup:** After checking consignment access, the service returns the first entry matching both the requested `documentId` and the `CATCH_CERTIFICATE` type, ignoring entries of other types. If no such entry exists, it returns `404`.
 
 ```json
 {
