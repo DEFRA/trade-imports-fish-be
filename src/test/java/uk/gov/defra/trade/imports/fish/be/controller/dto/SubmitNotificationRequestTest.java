@@ -40,6 +40,7 @@ class SubmitNotificationRequestTest {
             {
               "organisationId":"represented-importer",
               "acceptedByUserId":"test-signer",
+              "importer":{"name":"North Quay Seafood Ltd","email":"north-quay-seafood@example.com"},
               "concurrencyToken":%s,
               "declaration":{
                 "optionVersion":"v1",
