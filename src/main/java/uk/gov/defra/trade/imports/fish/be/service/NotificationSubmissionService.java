@@ -79,31 +79,12 @@ public class NotificationSubmissionService {
             "statements", statements);
         var query = NotificationService.ownedDraft(id, request.organisationId())
             .addCriteria(Criteria.where("concurrencyToken").is(draft.getConcurrencyToken()));
-        var notification = draft.getNotification();
-        if (agentSubmission) {
-            notification = notification.withSubmittingAgent(request.agentName(), request.agentEmail());
-        }
-        Map<String, Object> importer = notification.importer();
-        if (request.importer() != null) {
-            importer = importer == null ? new HashMap<>() : new HashMap<>(importer);
-            importer.put("name", request.importer().name());
-            if (request.importer().email() != null) {
-                importer.put("email", request.importer().email());
-            }
-        }
-        draft.setNotification(notification.withSubmission(importer, declaration));
+        draft.setNotification(prepareSubmission(draft.getNotification(), request, declaration));
         draft.setConcurrencyToken(Math.incrementExact(draft.version()));
         draft.setStatus(NotificationStatus.SUBMITTED);
         draft.setSubmittedAt(submittedAt);
         draft.setUpdatedAt(submittedAt);
-        var failures = submittedSchema.validate(mapper.valueToTree(NotificationResponse.from(draft)));
-        if (!failures.isEmpty()) {
-            Map<String, String> errors = new HashMap<>();
-            for (var failure : failures) {
-                errors.put(errorPath(failure), "Does not meet the submission requirement: " + failure.getType());
-            }
-            throw new SubmissionValidationException(HttpStatus.UNPROCESSABLE_ENTITY, errors);
-        }
+        validateSubmittedNotification(draft);
 
         var update = new Update()
             .set("notification.declaration", declaration)
@@ -115,7 +96,7 @@ public class NotificationSubmissionService {
             update.set("notification.agent", draft.getNotification().agent())
                 .set("notification.responsibleParty", draft.getNotification().responsibleParty());
         } else if (request.importer() != null) {
-            update.set("notification.importer", importer);
+            update.set("notification.importer", draft.getNotification().importer());
         }
         var saved = mongoTemplate.findAndModify(query, update, FindAndModifyOptions.options().returnNew(true),
             NotificationAggregate.class);
@@ -127,6 +108,33 @@ public class NotificationSubmissionService {
             throw new ConflictException("The draft changed before it could be submitted");
         }
         return saved;
+    }
+
+    private Notification prepareSubmission(Notification notification, SubmitNotificationRequest request,
+        Map<String, Object> declaration) {
+        if (request.agentName() != null) {
+            notification = notification.withSubmittingAgent(request.agentName(), request.agentEmail());
+        }
+        Map<String, Object> importer = notification.importer();
+        if (request.importer() != null) {
+            importer = importer == null ? new HashMap<>() : new HashMap<>(importer);
+            importer.put("name", request.importer().name());
+            if (request.importer().email() != null) {
+                importer.put("email", request.importer().email());
+            }
+        }
+        return notification.withSubmission(importer, declaration);
+    }
+
+    private void validateSubmittedNotification(NotificationAggregate draft) {
+        var failures = submittedSchema.validate(mapper.valueToTree(NotificationResponse.from(draft)));
+        if (!failures.isEmpty()) {
+            Map<String, String> errors = new HashMap<>();
+            for (var failure : failures) {
+                errors.put(errorPath(failure), "Does not meet the submission requirement: " + failure.getType());
+            }
+            throw new SubmissionValidationException(HttpStatus.UNPROCESSABLE_ENTITY, errors);
+        }
     }
 
     private NotificationAggregate findForSubmission(UUID id) {
