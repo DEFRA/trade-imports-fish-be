@@ -26,6 +26,7 @@ public class NotificationAggregate {
     private String reference;
 
     private NotificationStatus status;
+    private InspectionStatus inspectionStatus;
     private String organisationId;
     private Instant createdAt;
     private Instant updatedAt;

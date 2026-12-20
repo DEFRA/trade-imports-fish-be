@@ -31,6 +31,7 @@ import uk.gov.defra.trade.imports.fish.be.controller.dto.ConsignmentListItem;
 import uk.gov.defra.trade.imports.fish.be.controller.dto.ConsignmentListResponse;
 import uk.gov.defra.trade.imports.fish.be.domain.Arrival;
 import uk.gov.defra.trade.imports.fish.be.domain.Commodity;
+import uk.gov.defra.trade.imports.fish.be.domain.InspectionStatus;
 import uk.gov.defra.trade.imports.fish.be.domain.Notification;
 import uk.gov.defra.trade.imports.fish.be.domain.NotificationAggregate;
 import uk.gov.defra.trade.imports.fish.be.domain.NotificationStatus;
@@ -83,7 +84,7 @@ class ConsignmentServiceTest {
             .containsEntry("submittedAt", -1)
             .containsEntry("id", -1);
         assertThat(query.getValue().getFieldsObject().keySet()).containsExactlyInAnyOrder(
-            "reference", "status", "notification.arrival.expectedArrivalAt", "notification.importer.name",
+            "reference", "status", "inspectionStatus", "notification.arrival.expectedArrivalAt", "notification.importer.name",
             "notification.countryOfExport", "notification.commodities.commodityCode",
             "notification.commodities.description", "notification.commodities.totalNetWeightKg",
             "notification.commodities.species.speciesCode", "notification.commodities.species.commonName",
@@ -118,7 +119,7 @@ class ConsignmentServiceTest {
         var item = service.findAll(GRIMSBY_PORTS, 10, 0).items().getFirst();
 
         assertThat(item.reference()).isEqualTo(REFERENCE);
-        assertThat(item.status()).isEqualTo("SUBMITTED");
+        assertThat(item.status()).isEqualTo("IN_PROGRESS");
         assertThat(item.arrival().expectedArrivalAt()).isEqualTo(Instant.parse("2026-11-30T06:00:00Z"));
         assertThat(item.importer().name()).isEqualTo("New England Seafood International Ltd");
         assertThat(item.countryOfExport()).isEqualTo("IS");
@@ -197,7 +198,7 @@ class ConsignmentServiceTest {
 
         var detail = service.findByReference(GRIMSBY_PORTS, REFERENCE);
 
-        assertThat(detail).isEqualTo(new ConsignmentDetailResponse(REFERENCE, "SUBMITTED",
+        assertThat(detail).isEqualTo(new ConsignmentDetailResponse(REFERENCE, "IN_PROGRESS",
             new ConsignmentListItem.ArrivalTiming(Instant.parse("2026-11-30T06:00:00Z")),
             new ConsignmentDetailResponse.PartyIdentity("New England Seafood International Ltd", "GB123456789012"),
             new ConsignmentDetailResponse.TransportSummary("VESSEL", "NORDIC STAR", "9876543",
@@ -215,11 +216,12 @@ class ConsignmentServiceTest {
         var stored = consignmentAt("GBGSY", null);
         stored.setReference(REFERENCE);
         stored.setStatus(NotificationStatus.SUBMITTED);
+        stored.setInspectionStatus(InspectionStatus.IN_PROGRESS);
         when(repository.findDetailByReferenceAndStatus(REFERENCE, NotificationStatus.SUBMITTED))
             .thenReturn(Optional.of(stored));
 
         assertThat(service.findByReference(GRIMSBY_PORTS, REFERENCE)).isEqualTo(new ConsignmentDetailResponse(
-            REFERENCE, "SUBMITTED", null, null, null, null, null, null));
+            REFERENCE, "IN_PROGRESS", null, null, null, null, null, null));
     }
 
     @Test
@@ -341,6 +343,7 @@ class ConsignmentServiceTest {
         var stored = new NotificationAggregate();
         stored.setReference(REFERENCE);
         stored.setStatus(NotificationStatus.SUBMITTED);
+        stored.setInspectionStatus(InspectionStatus.IN_PROGRESS);
         stored.setNotification(new Notification(
             new Notification.Transport(TransportMode.VESSEL, "NORDIC STAR", "9876543", null, null,
                 List.of("MSCU1102101"), "BL-ISL-2026-0318"),
@@ -368,6 +371,7 @@ class ConsignmentServiceTest {
         var stored = new NotificationAggregate();
         stored.setReference(REFERENCE);
         stored.setStatus(NotificationStatus.SUBMITTED);
+        stored.setInspectionStatus(InspectionStatus.IN_PROGRESS);
         stored.setNotification(new Notification(null,
             new Arrival(null, null, null, null, Instant.parse("2026-11-30T06:00:00Z")),
             null, "IS", null, null,

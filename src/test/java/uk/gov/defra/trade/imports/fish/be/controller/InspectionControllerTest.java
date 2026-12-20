@@ -42,7 +42,7 @@ class InspectionControllerTest {
     @MockitoBean private ConsignmentService service;
 
     private static ConsignmentListResponse listResponse() {
-        return new ConsignmentListResponse(List.of(new ConsignmentListItem(REFERENCE, "SUBMITTED",
+        return new ConsignmentListResponse(List.of(new ConsignmentListItem(REFERENCE, "IN_PROGRESS",
             new ConsignmentListItem.ArrivalTiming(Instant.parse("2026-11-30T06:00:00Z")),
             new ConsignmentListItem.PartyName("New England Seafood International Ltd"), "IS",
             List.of(new ConsignmentListItem.CommodityLine("03024400", "Mackerel, fresh or chilled", 2000.0,
@@ -53,7 +53,7 @@ class InspectionControllerTest {
     }
 
     private static ConsignmentDetailResponse detailResponse() {
-        return new ConsignmentDetailResponse(REFERENCE, "SUBMITTED",
+        return new ConsignmentDetailResponse(REFERENCE, "IN_PROGRESS",
             new ConsignmentListItem.ArrivalTiming(Instant.parse("2026-11-30T06:00:00Z")),
             new ConsignmentDetailResponse.PartyIdentity("New England Seafood International Ltd", "GB123456789012"),
             new ConsignmentDetailResponse.TransportSummary("VESSEL", "NORDIC STAR", "9876543",
@@ -78,7 +78,7 @@ class InspectionControllerTest {
             .andExpect(jsonPath("$.total").value(31))
             .andExpect(jsonPath("$.items.length()").value(1))
             .andExpect(jsonPath("$.items[0].reference").value(REFERENCE))
-            .andExpect(jsonPath("$.items[0].status").value("SUBMITTED"))
+            .andExpect(jsonPath("$.items[0].status").value("IN_PROGRESS"))
             .andExpect(jsonPath("$.items[0].arrival.expectedArrivalAt").value("2026-11-30T06:00:00Z"))
             .andExpect(jsonPath("$.items[0].importer.name").value("New England Seafood International Ltd"))
             .andExpect(jsonPath("$.items[0].countryOfExport").value("IS"))
@@ -93,7 +93,7 @@ class InspectionControllerTest {
         mvc.perform(get("/consignments/{ref}", REFERENCE).header(AUTHORIZATION, GRIMSBY_ID))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.reference").value(REFERENCE))
-            .andExpect(jsonPath("$.status").value("SUBMITTED"))
+            .andExpect(jsonPath("$.status").value("IN_PROGRESS"))
             .andExpect(jsonPath("$.arrival.expectedArrivalAt").value("2026-11-30T06:00:00Z"))
             .andExpect(jsonPath("$.importer.name").value("New England Seafood International Ltd"))
             .andExpect(jsonPath("$.importer.eori").value("GB123456789012"))

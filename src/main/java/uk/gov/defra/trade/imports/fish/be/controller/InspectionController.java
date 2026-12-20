@@ -69,6 +69,7 @@ public class InspectionController {
         return consignmentService.findByReference(ports, reference);
     }
 
+    //TODO: This shouldn't be catch Certificate response only - change the name to be more generic
     @GetMapping("/{reference}/documents/{documentId}")
     @Operation(summary = "Get a catch certificate by document ID")
     @ApiResponse(responseCode = "200", description = "Catch certificate found")

@@ -33,7 +33,7 @@ public class ConsignmentService {
     // Java whitespace controls and Unicode separators, including non-breaking spaces, in both regex engines.
     private static final String PORT_WHITESPACE = "[\\x09-\\x0D\\x1C-\\x1F\\p{Z}]*";
     private static final String[] LIST_FIELDS = {
-        "reference", "status", "notification.arrival.expectedArrivalAt", "notification.importer.name",
+        "reference", "status", "inspectionStatus", "notification.arrival.expectedArrivalAt", "notification.importer.name",
         "notification.countryOfExport",
         "notification.commodities.commodityCode", "notification.commodities.description",
         "notification.commodities.totalNetWeightKg",

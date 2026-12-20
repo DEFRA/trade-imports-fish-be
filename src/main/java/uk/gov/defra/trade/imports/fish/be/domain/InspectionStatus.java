@@ -1,0 +1,15 @@
+package uk.gov.defra.trade.imports.fish.be.domain;
+
+public enum InspectionStatus {
+    SUBMITTED,
+    REQUIRES_DOCUMENT_CHECK,
+    IN_PROGRESS,
+    REQUEST_ADDITIONAL_INFORMATION,
+    REFERRED_TO_MMO,
+    COMPLETED,
+    REQUIRES_PHYSICAL_INSPECTION,
+    APPEAL_UNDER_REVIEW,
+    REFERRED_TO_ENFORCEMENT,
+    REJECTED,
+    CLOSED
+}

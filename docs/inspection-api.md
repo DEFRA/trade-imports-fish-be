@@ -2,13 +2,15 @@
 
 Send the port UUID in the `Authorization` header on every inspection request. These routes read the `notifications` collection; they do not submit or update a notification.
 
-|                         Route                          |                                                                                                              Selection                                                                                                              |
-|--------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `GET /consignments?limit=10&offset=0`                  | A page of `SUBMITTED` notifications at the caller's port, newest `submittedAt` first, then descending ID. Port filtering happens before sorting and pagination. `limit` defaults to 10 and is capped at 10; `offset` defaults to 0. |
-| `GET /consignments/{reference}`                        | A `SUBMITTED` notification with this reference, at the caller's port. Used by both the dashboard search by reference and the consignment page.                                                                                      |
-| `GET /consignments/{reference}/documents/{documentId}` | An entry in `notification.documents` whose `documentId` matches and whose `documentType` is `CATCH_CERTIFICATE`, on a `SUBMITTED` notification at the inspector's port. The consignment access check runs first.                    |
+|                         Route                          |                                                                                                             Selection                                                                                                             |
+|--------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `GET /consignments?limit=10&offset=0`                  | A page of submitted notifications at the caller's port, newest `submittedAt` first, then descending ID. Port filtering happens before sorting and pagination. `limit` defaults to 10 and is capped at 10; `offset` defaults to 0. |
+| `GET /consignments/{reference}`                        | A submitted notification with this reference, at the caller's port. Used by both the dashboard search by reference and the consignment page.                                                                                      |
+| `GET /consignments/{reference}/documents/{documentId}` | An entry in `notification.documents` whose `documentId` matches and whose `documentType` is `CATCH_CERTIFICATE`, on a submitted notification at the inspector's port. The consignment access check runs first.                    |
 
 All three routes return stored data. A missing, draft or deleted reference returns `404`. A submitted reference at a different port returns `403`, so a caller with a valid port assignment can distinguish that case from a missing reference. On the document route, `403` takes precedence over document lookup, so a document at another port returns `403` whether or not it exists; a document absent from a consignment at the caller's port, or one that is not a catch certificate, returns `404`.
+
+The consignment response's `status` is the inspection workflow status, stored separately as `inspectionStatus`. A successful notification submission initializes it to `IN_PROGRESS`. The possible values are `SUBMITTED`, `REQUIRES_DOCUMENT_CHECK`, `IN_PROGRESS`, `REQUEST_ADDITIONAL_INFORMATION`, `REFERRED_TO_MMO`, `COMPLETED`, `REQUIRES_PHYSICAL_INSPECTION`, `APPEAL_UNDER_REVIEW`, `REFERRED_TO_ENFORCEMENT`, `REJECTED` and `CLOSED`. A record without a stored value returns no `status`. The notification lifecycle `status` remains `SUBMITTED` and continues to control draft/submission behavior and consignment visibility. These inspection routes do not yet provide an endpoint to change workflow status. Risk flags are not currently stored, derived or returned by this API.
 
 ## Authorization header
 
@@ -41,7 +43,7 @@ MongoDB stores the code or name in `notification.arrival.portOfEntry`, not the h
   "items": [
     {
       "reference": "GBN-FIS-26-M4X9B",
-      "status": "SUBMITTED",
+      "status": "IN_PROGRESS",
       "arrival": { "expectedArrivalAt": "2026-11-30T06:00:00Z" },
       "importer": { "name": "New England Seafood International Ltd" },
       "countryOfExport": "IS",
@@ -75,7 +77,7 @@ The list omits fishery product weights, party EORI and contact details, and inte
 ```json
 {
   "reference": "GBN-FIS-26-M4X9B",
-  "status": "SUBMITTED",
+  "status": "IN_PROGRESS",
   "arrival": { "expectedArrivalAt": "2026-11-30T06:00:00Z" },
   "importer": { "name": "New England Seafood International Ltd", "eori": "GB123456789012" },
   "transport": {

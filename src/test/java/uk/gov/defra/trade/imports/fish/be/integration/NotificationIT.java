@@ -66,6 +66,7 @@ import org.testcontainers.utility.DockerImageName;
 import uk.gov.defra.trade.imports.fish.be.controller.dto.CatchCertificateResponse;
 import uk.gov.defra.trade.imports.fish.be.controller.dto.ConsignmentDetailResponse;
 import uk.gov.defra.trade.imports.fish.be.controller.dto.ConsignmentListItem;
+import uk.gov.defra.trade.imports.fish.be.domain.InspectionStatus;
 import uk.gov.defra.trade.imports.fish.be.domain.NotificationAggregate;
 import uk.gov.defra.trade.imports.fish.be.domain.repository.NotificationRepository;
 import uk.gov.defra.trade.imports.fish.be.exceptions.NotFoundException;
@@ -174,9 +175,12 @@ class NotificationIT {
             .andExpect(jsonPath("$.notification.declaration.statements[0].code").value("IMPORT_NOTIFICATION_DECLARATION"))
             .andExpect(jsonPath("$.notification.declaration.acceptedAt").value("2026-11-01T00:00:00Z"))
             .andExpect(jsonPath("$.submittedAt").value("2026-11-01T00:00:00Z"))
+            .andExpect(jsonPath("$.inspectionStatus").doesNotExist())
             .andReturn().getResponse().getContentAsString();
 
         assertSubmitted(submitted);
+        assertThat(repository.findById(id).orElseThrow().getInspectionStatus())
+            .isEqualTo(InspectionStatus.IN_PROGRESS);
         var saved = new ObjectMapper().readTree(submitted);
         assertThat(readNotification(id)).isEqualTo(saved);
         var savedAnswers = (ObjectNode) saved.path("notification");
@@ -437,8 +441,12 @@ class NotificationIT {
     }
 
     private static Document inspectionRecord(String id, String reference, String status, String port, Instant submittedAt) {
-        return new Document("_id", id).append("reference", reference).append("status", status)
-            .append("submittedAt", Date.from(submittedAt))
+        var record = new Document("_id", id).append("reference", reference).append("status", status)
+            .append("submittedAt", Date.from(submittedAt));
+        if ("SUBMITTED".equals(status)) {
+            record.append("inspectionStatus", "IN_PROGRESS");
+        }
+        return record
             .append("notification", new Document("arrival", new Document("portOfEntry", port))
                 .append("documents", List.of(new Document("documentId", "doc-1")
                     .append("documentType", "CATCH_CERTIFICATE"))));
@@ -532,7 +540,8 @@ class NotificationIT {
                 .isInstanceOf(NotFoundException.class);
             assertThat(consignments.findAll(grimsbyPorts, 10, 0).items())
                 .noneMatch(item -> ref.equals(item.reference()));
-            records.updateOne(filter, new Document("$set", new Document("status", "SUBMITTED")));
+            records.updateOne(filter, new Document("$set", new Document("status", "SUBMITTED")
+                .append("inspectionStatus", "IN_PROGRESS")));
             var page = consignments.findAll(grimsbyPorts, 10, 0);
             assertThat(page.total()).isGreaterThanOrEqualTo(1);
             var item = page.items().stream().filter(candidate -> ref.equals(candidate.reference())).findFirst()
@@ -573,7 +582,7 @@ class NotificationIT {
     }
 
     private static void assertInspectionListItem(ConsignmentListItem item) {
-        assertThat(item.status()).isEqualTo("SUBMITTED");
+        assertThat(item.status()).isEqualTo("IN_PROGRESS");
         assertThat(item.arrival().expectedArrivalAt()).isEqualTo(Instant.parse("2026-11-30T06:00:00Z"));
         assertThat(item.importer().name()).isEqualTo("New England Seafood International Ltd");
         assertThat(item.countryOfExport()).isEqualTo("IS");

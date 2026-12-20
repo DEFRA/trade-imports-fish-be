@@ -15,7 +15,7 @@ public interface NotificationRepository extends MongoRepository<NotificationAggr
     boolean existsByReference(String reference);
 
     @Query(fields = """
-        {'reference': 1, 'status': 1,
+        {'reference': 1, 'status': 1, 'inspectionStatus': 1,
          'notification.arrival.portOfEntry': 1, 'notification.arrival.expectedArrivalAt': 1,
          'notification.transport.mode': 1, 'notification.transport.vesselName': 1,
          'notification.transport.imoNumber': 1, 'notification.transport.containerNumbers': 1,

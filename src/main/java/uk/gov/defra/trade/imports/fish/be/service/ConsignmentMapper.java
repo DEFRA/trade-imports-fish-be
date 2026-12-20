@@ -32,13 +32,13 @@ final class ConsignmentMapper {
     static ConsignmentListItem toListItem(NotificationAggregate consignment) {
         var notification = consignment.getNotification();
         if (notification == null) {
-            return new ConsignmentListItem(consignment.getReference(), statusName(consignment),
+            return new ConsignmentListItem(consignment.getReference(), inspectionStatusName(consignment),
                 null, null, null, null, null);
         }
         var arrival = toArrivalTiming(notification);
         return new ConsignmentListItem(
             consignment.getReference(),
-            statusName(consignment),
+            inspectionStatusName(consignment),
             arrival,
             toPartyName(notification.importer()),
             notification.countryOfExport(),
@@ -49,12 +49,12 @@ final class ConsignmentMapper {
     static ConsignmentDetailResponse toDetail(NotificationAggregate consignment) {
         var notification = consignment.getNotification();
         if (notification == null) {
-            return new ConsignmentDetailResponse(consignment.getReference(), statusName(consignment),
+            return new ConsignmentDetailResponse(consignment.getReference(), inspectionStatusName(consignment),
                 null, null, null, null, null, null);
         }
         return new ConsignmentDetailResponse(
             consignment.getReference(),
-            statusName(consignment),
+            inspectionStatusName(consignment),
             toArrivalTiming(notification),
             toPartyIdentity(notification.importer()),
             toTransportSummary(notification.transport()),
@@ -144,8 +144,8 @@ final class ConsignmentMapper {
         return transport.mode() == null ? null : transport.mode().name();
     }
 
-    private static String statusName(NotificationAggregate consignment) {
-        return consignment.getStatus() == null ? null : consignment.getStatus().name();
+    private static String inspectionStatusName(NotificationAggregate consignment) {
+        return consignment.getInspectionStatus() == null ? null : consignment.getInspectionStatus().name();
     }
 
     private static PartyName toPartyName(Map<String, Object> party) {
