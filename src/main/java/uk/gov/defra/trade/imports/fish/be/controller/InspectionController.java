@@ -5,13 +5,23 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.enums.SecuritySchemeIn;
 import io.swagger.v3.oas.annotations.enums.SecuritySchemeType;
+import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.security.SecurityScheme;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import java.nio.charset.StandardCharsets;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import org.springframework.core.io.InputStreamResource;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -81,5 +91,44 @@ public class InspectionController {
         @PathVariable String documentId
     ) {
         return consignmentService.findCatchCertificate(ports, reference, documentId);
+    }
+
+    @GetMapping(value = "/{reference}/documents/{documentId}/content", produces = MediaType.APPLICATION_PDF_VALUE)
+    @Operation(summary = "View the original catch certificate PDF")
+    @ApiResponse(responseCode = "200", description = "Inline PDF stream",
+        headers = @Header(name = HttpHeaders.CONTENT_DISPOSITION, description = "Inline with filename when available"),
+        content = @Content(mediaType = MediaType.APPLICATION_PDF_VALUE, schema = @Schema(type = "string", format = "binary")))
+    @ApiResponse(responseCode = "404", description = "Consignment, catch certificate or PDF not found")
+    @ApiResponse(responseCode = "500", description = "Document storage or retrieval failure")
+    @Timed("controller.getConsignmentDocumentContent.time")
+    public ResponseEntity<InputStreamResource> documentContent(
+        @Parameter(hidden = true) @ModelAttribute("ports") Set<String> ports,
+        @PathVariable String reference,
+        @PathVariable String documentId
+    ) {
+        var pdf = consignmentService.openCatchCertificate(ports, reference, documentId);
+        var response = ResponseEntity.ok()
+            .contentType(MediaType.APPLICATION_PDF)
+            .cacheControl(CacheControl.noStore())
+            .header("X-Content-Type-Options", "nosniff")
+            .header(HttpHeaders.CONTENT_DISPOSITION, inlineDisposition(pdf.filename()));
+        if (pdf.contentLength() != null) {
+            response.contentLength(pdf.contentLength());
+        }
+        return response.body(new InputStreamResource(pdf.stream()));
+    }
+
+    private static String inlineDisposition(String filename) {
+        var disposition = ContentDisposition.inline();
+        if (!StringUtils.hasText(filename)) {
+            return disposition.build().toString();
+        }
+        var name = StringUtils.getFilename(filename.replace('\\', '/')).replaceAll("\\p{Cntrl}", "");
+        if (StringUtils.hasText(name) && !".".equals(name) && !"..".equals(name)) {
+            var charset = StandardCharsets.US_ASCII.newEncoder().canEncode(name)
+                ? StandardCharsets.US_ASCII : StandardCharsets.UTF_8;
+            disposition.filename(name, charset);
+        }
+        return disposition.build().toString();
     }
 }

@@ -10,7 +10,7 @@ The Trade Imports Fish Backend is a Spring Boot service that creates, reads and 
 
 - [Architecture & Setup](architecture.md) — Service structure, local development, testing, publishing and documentation tooling
 - [API & Routes](api.md) — Draft endpoints, request validation, creation replays and response examples
-- [Inspection API](inspection-api.md) — Authorization header, port mapping and consignment reads
+- [Inspection API](inspection-api.md) — Authorization header, port mapping, consignment reads and catch certificate PDF streaming
 - [Notification API design](notification-api.md) — Transport and arrival design, decisions and test scenarios
 - [Core Services](services.md) — Draft persistence, reference allocation, atomic updates and schema resources
 - [Configuration](configuration.md) — Environment variables, defaults and local profile overrides

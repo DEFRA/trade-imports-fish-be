@@ -4,8 +4,6 @@ import com.mongodb.ReadPreference;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
@@ -30,11 +28,9 @@ public class ConsignmentService {
     private static final int MAX_PAGE_SIZE = 10;
     private static final String CATCH_CERTIFICATE = "CATCH_CERTIFICATE";
     private static final String PORT_OF_ENTRY_PATH = "notification.arrival.portOfEntry";
-    // Java whitespace controls and Unicode separators, including non-breaking spaces, in both regex engines.
-    private static final String PORT_WHITESPACE = "[\\x09-\\x0D\\x1C-\\x1F\\p{Z}]*";
     private static final String[] LIST_FIELDS = {
-        "reference", "status", "inspectionStatus", "notification.arrival.expectedArrivalAt", "notification.importer.name",
-        "notification.countryOfExport",
+        "reference", "status", "inspectionStatus", PORT_OF_ENTRY_PATH, "notification.arrival.expectedArrivalAt",
+        "notification.importer.name", "notification.countryOfExport",
         "notification.commodities.commodityCode", "notification.commodities.description",
         "notification.commodities.totalNetWeightKg",
         "notification.commodities.species.speciesCode", "notification.commodities.species.commonName",
@@ -43,6 +39,7 @@ public class ConsignmentService {
 
     private final NotificationRepository repository;
     private final MongoTemplate mongoTemplate;
+    private final DocumentContentService documentContent;
 
     public ConsignmentListResponse findAll(Set<String> ports, int limit, int offset) {
         if (limit < 1) {
@@ -54,7 +51,7 @@ public class ConsignmentService {
 
         int effectiveLimit = Math.min(limit, MAX_PAGE_SIZE);
         Criteria atPort = Criteria.where("status").is(NotificationStatus.SUBMITTED)
-            .and(PORT_OF_ENTRY_PATH).regex(portPattern(ports));
+            .and(PORT_OF_ENTRY_PATH).regex(InspectionPortResolver.portPattern(ports));
         Query query = Query.query(atPort)
             .with(Sort.by(Sort.Order.desc("submittedAt"), Sort.Order.desc("id")))
             .skip(offset)
@@ -78,6 +75,18 @@ public class ConsignmentService {
     }
 
     public CatchCertificateResponse findCatchCertificate(Set<String> ports, String reference, String documentId) {
+        var match = requireCatchCertificate(ports, reference, documentId);
+        return ConsignmentMapper.toCatchCertificate(match.consignment(), match.document());
+    }
+
+    public DocumentContentService.PdfContent openCatchCertificate(Set<String> ports, String reference, String documentId) {
+        requireCatchCertificate(ports, reference, documentId);
+        return documentContent.openPdf(reference, documentId);
+    }
+
+    private record CertificateMatch(NotificationAggregate consignment, Map<String, Object> document) {}
+
+    private CertificateMatch requireCatchCertificate(Set<String> ports, String reference, String documentId) {
         var consignment = repository.findCertificateByReferenceAndStatus(reference, NotificationStatus.SUBMITTED)
             .orElseThrow(() -> new NotFoundException("Consignment not found with reference: " + reference));
         requireAtPort(ports, consignment);
@@ -91,21 +100,15 @@ public class ConsignmentService {
         if (certificate == null) {
             throw new NotFoundException("Document not found with id: " + documentId);
         }
-        return ConsignmentMapper.toCatchCertificate(consignment, certificate);
+        return new CertificateMatch(consignment, certificate);
     }
 
     private static void requireAtPort(Set<String> ports, NotificationAggregate consignment) {
         var notification = consignment.getNotification();
         String port = notification == null || notification.arrival() == null
             ? null : notification.arrival().portOfEntry();
-        if (port == null || !portPattern(ports).matcher(port).matches()) {
+        if (port == null || !InspectionPortResolver.portPattern(ports).matcher(port).matches()) {
             throw new InspectionForbiddenException();
         }
-    }
-
-    private static Pattern portPattern(Set<String> ports) {
-        String aliases = ports.stream().map(Pattern::quote).collect(Collectors.joining("|"));
-        return Pattern.compile("^" + PORT_WHITESPACE + "(?:" + aliases + ")" + PORT_WHITESPACE + "\\z",
-            Pattern.CASE_INSENSITIVE);
     }
 }

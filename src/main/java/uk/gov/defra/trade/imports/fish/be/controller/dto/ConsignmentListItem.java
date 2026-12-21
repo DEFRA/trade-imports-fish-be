@@ -15,7 +15,7 @@ public record ConsignmentListItem(
     List<DocumentSummary> documents
 ) {
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record ArrivalTiming(Instant expectedArrivalAt) {}
+    public record ArrivalTiming(String portOfEntry, Instant expectedArrivalAt) {}
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record PartyName(String name) {}

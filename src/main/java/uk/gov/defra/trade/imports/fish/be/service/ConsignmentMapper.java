@@ -1,8 +1,10 @@
 package uk.gov.defra.trade.imports.fish.be.service;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 import uk.gov.defra.trade.imports.fish.be.controller.dto.CatchCertificateResponse;
 import uk.gov.defra.trade.imports.fish.be.controller.dto.CatchCertificateResponse.Address;
@@ -27,6 +29,8 @@ import uk.gov.defra.trade.imports.fish.be.domain.NotificationAggregate;
 import uk.gov.defra.trade.imports.fish.be.domain.Species;
 
 final class ConsignmentMapper {
+    private static final Set<String> COUNTRY_CODES = Locale.getISOCountries(Locale.IsoCountryCode.PART1_ALPHA2);
+
     private ConsignmentMapper() {}
 
     static ConsignmentListItem toListItem(NotificationAggregate consignment) {
@@ -41,24 +45,26 @@ final class ConsignmentMapper {
             inspectionStatusName(consignment),
             arrival,
             toPartyName(notification.importer()),
-            notification.countryOfExport(),
+            countryName(notification.countryOfExport()),
             toCommodityLines(notification.commodities()),
             toDocumentSummaries(notification.documents()));
     }
 
     static ConsignmentDetailResponse toDetail(NotificationAggregate consignment) {
         var notification = consignment.getNotification();
+        var submittedAt = consignment.getSubmittedAt();
         if (notification == null) {
             return new ConsignmentDetailResponse(consignment.getReference(), inspectionStatusName(consignment),
-                null, null, null, null, null, null);
+                submittedAt, null, null, null, null, null, null);
         }
         return new ConsignmentDetailResponse(
             consignment.getReference(),
             inspectionStatusName(consignment),
+            submittedAt,
             toArrivalTiming(notification),
             toPartyIdentity(notification.importer()),
             toTransportSummary(notification.transport()),
-            notification.countryOfExport(),
+            countryName(notification.countryOfExport()),
             toCommodityLines(notification.commodities()),
             toDocumentSummaries(notification.documents()));
     }
@@ -74,11 +80,12 @@ final class ConsignmentMapper {
             text(document, "documentType"),
             text(document, "documentReference"),
             text(document, "reviewStatus"),
-            arrival == null ? null : new ArrivalPortAndDate(arrival.portOfEntry(), arrival.expectedArrivalDate()),
+            arrival == null ? null : new ArrivalPortAndDate(
+                InspectionPortResolver.displayName(arrival.portOfEntry()), arrival.expectedArrivalDate()),
             transport == null ? null : new CertificateTransport(
                 transportModeName(transport), transport.vesselName(),
                 transport.imoNumber(), transport.containerNumbers(), transport.transportDocumentReference()),
-            notification.countryOfExport(),
+            countryName(notification.countryOfExport()),
             toPartyWithAddress(notification.exporter()),
             toPartyDetails(notification.importer()),
             toPartyDetails(notification.agent()),
@@ -100,7 +107,18 @@ final class ConsignmentMapper {
         }
         return new Address(text(address, "addressLine1"), text(address, "addressLine2"),
             text(address, "townOrCity"), text(address, "county"), text(address, "postcode"),
-            text(address, "countryCode"));
+            countryName(text(address, "countryCode")));
+    }
+
+    private static String countryName(String value) {
+        if (value == null) {
+            return null;
+        }
+        String code = value.strip().toUpperCase(Locale.ROOT);
+        if ("UK".equals(code)) {
+            code = "GB";
+        }
+        return COUNTRY_CODES.contains(code) ? Locale.of("", code).getDisplayCountry(Locale.ENGLISH) : value;
     }
 
     private static List<CertificateCommodity> toCertificateCommodities(List<Commodity> commodities) {
@@ -121,8 +139,11 @@ final class ConsignmentMapper {
     }
 
     private static ArrivalTiming toArrivalTiming(Notification notification) {
-        return notification.arrival() == null || notification.arrival().expectedArrivalAt() == null
-            ? null : new ArrivalTiming(notification.arrival().expectedArrivalAt());
+        var arrival = notification.arrival();
+        if (arrival == null || (arrival.portOfEntry() == null && arrival.expectedArrivalAt() == null)) {
+            return null;
+        }
+        return new ArrivalTiming(InspectionPortResolver.displayName(arrival.portOfEntry()), arrival.expectedArrivalAt());
     }
 
     private static PartyIdentity toPartyIdentity(Map<String, Object> party) {

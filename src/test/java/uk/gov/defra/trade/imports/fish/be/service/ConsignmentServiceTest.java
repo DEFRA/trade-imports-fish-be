@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.Instant;
@@ -49,11 +50,12 @@ class ConsignmentServiceTest {
 
     @Mock private NotificationRepository repository;
     @Mock private MongoTemplate mongoTemplate;
+    @Mock private DocumentContentService documentContent;
     private ConsignmentService service;
 
     @BeforeEach
     void setUp() {
-        service = new ConsignmentService(repository, mongoTemplate);
+        service = new ConsignmentService(repository, mongoTemplate, documentContent);
     }
 
     @Test
@@ -84,7 +86,8 @@ class ConsignmentServiceTest {
             .containsEntry("submittedAt", -1)
             .containsEntry("id", -1);
         assertThat(query.getValue().getFieldsObject().keySet()).containsExactlyInAnyOrder(
-            "reference", "status", "inspectionStatus", "notification.arrival.expectedArrivalAt", "notification.importer.name",
+            "reference", "status", "inspectionStatus", "notification.arrival.portOfEntry",
+            "notification.arrival.expectedArrivalAt", "notification.importer.name",
             "notification.countryOfExport", "notification.commodities.commodityCode",
             "notification.commodities.description", "notification.commodities.totalNetWeightKg",
             "notification.commodities.species.speciesCode", "notification.commodities.species.commonName",
@@ -120,14 +123,30 @@ class ConsignmentServiceTest {
 
         assertThat(item.reference()).isEqualTo(REFERENCE);
         assertThat(item.status()).isEqualTo("IN_PROGRESS");
+        assertThat(item.arrival().portOfEntry()).isEqualTo("Grimsby");
         assertThat(item.arrival().expectedArrivalAt()).isEqualTo(Instant.parse("2026-11-30T06:00:00Z"));
         assertThat(item.importer().name()).isEqualTo("New England Seafood International Ltd");
-        assertThat(item.countryOfExport()).isEqualTo("IS");
+        assertThat(item.countryOfExport()).isEqualTo("Iceland");
         assertThat(item.commodities()).containsExactly(new ConsignmentListItem.CommodityLine(
             "03024400", "Mackerel, fresh or chilled", 2000.0, List.of(new ConsignmentListItem.SpeciesLine(
                 "MAC", "Atlantic mackerel", "Scomber scombrus", 1200.0))));
         assertThat(item.documents()).containsExactly(new ConsignmentListItem.DocumentSummary(
             "CC-IS-2026-11021-01", "CATCH_CERTIFICATE", "ISL 2026 CC 004417", "COMPLETE"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"GBDVR, UK, United Kingdom", "Dover, NO, Norway", "doVER, Norway, Norway", "gbdvr, ZZ, ZZ"})
+    void displaysKnownPortsAndCountriesAndPreservesUnrecognisedCountries(String port, String country, String expected) {
+        var stored = new NotificationAggregate();
+        stored.setNotification(new Notification(null, new Arrival(port, null, null, null, null), null, country,
+            null, null, null, null, null, null, null, null, null));
+        when(repository.findDetailByReferenceAndStatus(REFERENCE, NotificationStatus.SUBMITTED))
+            .thenReturn(Optional.of(stored));
+
+        var detail = service.findByReference(Set.of("GBDVR", "DOVER"), REFERENCE);
+
+        assertThat(detail.arrival().portOfEntry()).isEqualTo("Dover");
+        assertThat(detail.countryOfExport()).isEqualTo(expected);
     }
 
     @Test
@@ -199,11 +218,12 @@ class ConsignmentServiceTest {
         var detail = service.findByReference(GRIMSBY_PORTS, REFERENCE);
 
         assertThat(detail).isEqualTo(new ConsignmentDetailResponse(REFERENCE, "IN_PROGRESS",
-            new ConsignmentListItem.ArrivalTiming(Instant.parse("2026-11-30T06:00:00Z")),
+            Instant.parse("2026-06-30T23:55:04.236Z"),
+            new ConsignmentListItem.ArrivalTiming("Grimsby", Instant.parse("2026-11-30T06:00:00Z")),
             new ConsignmentDetailResponse.PartyIdentity("New England Seafood International Ltd", "GB123456789012"),
             new ConsignmentDetailResponse.TransportSummary("VESSEL", "NORDIC STAR", "9876543",
                 List.of("MSCU1102101", "MSCU1102102")),
-            "IS",
+            "Iceland",
             List.of(new ConsignmentListItem.CommodityLine("03024400", "Mackerel, fresh or chilled", 2000.0,
                 List.of(new ConsignmentListItem.SpeciesLine("MAC", "Atlantic mackerel", "Scomber scombrus",
                     1200.0)))),
@@ -221,7 +241,8 @@ class ConsignmentServiceTest {
             .thenReturn(Optional.of(stored));
 
         assertThat(service.findByReference(GRIMSBY_PORTS, REFERENCE)).isEqualTo(new ConsignmentDetailResponse(
-            REFERENCE, "IN_PROGRESS", null, null, null, null, null, null));
+            REFERENCE, "IN_PROGRESS", null, new ConsignmentListItem.ArrivalTiming("Grimsby", null),
+            null, null, null, null, null));
     }
 
     @Test
@@ -247,17 +268,17 @@ class ConsignmentServiceTest {
         assertThat(certificate.documentReference()).isEqualTo("ISL 2026 CC 004417");
         assertThat(certificate.reviewStatus()).isEqualTo("COMPLETE");
         assertThat(certificate.arrival()).isEqualTo(
-            new CatchCertificateResponse.ArrivalPortAndDate(" GrImSbY ", "2026-11-30"));
+            new CatchCertificateResponse.ArrivalPortAndDate("Grimsby", "2026-11-30"));
         assertThat(certificate.transport()).isEqualTo(new CatchCertificateResponse.CertificateTransport(
             "VESSEL", "NORDIC STAR", "9876543", List.of("MSCU1102101"), "BL-ISL-2026-0318"));
-        assertThat(certificate.countryOfExport()).isEqualTo("IS");
+        assertThat(certificate.countryOfExport()).isEqualTo("Iceland");
         assertThat(certificate.exporter()).isEqualTo(new CatchCertificateResponse.PartyWithAddress(
             "Nordic Catch ehf", new CatchCertificateResponse.Address(
-                "Hafnarbakki 2", null, "Akureyri", null, "600", "IS")));
+                "Hafnarbakki 2", null, "Akureyri", null, "600", "Iceland")));
         assertThat(certificate.importer()).isEqualTo(new CatchCertificateResponse.PartyDetails(
             "New England Seafood International Ltd", "Jamie Example", "GB123456789012",
             "imports@nesi.example", "+44 1472 000000", new CatchCertificateResponse.Address(
-                "Genesis Way", null, "Healing, Grimsby", null, "DN37 9TU", "GB")));
+                "Genesis Way", null, "Healing, Grimsby", null, "DN37 9TU", "United Kingdom")));
         assertThat(certificate.agent()).isEqualTo(new CatchCertificateResponse.PartyDetails(
             "Example Customs Agents Ltd", null, null, null, null, null));
         assertThat(certificate.commodities()).containsExactly(new CatchCertificateResponse.CertificateCommodity(
@@ -276,7 +297,7 @@ class ConsignmentServiceTest {
 
         assertThat(service.findCatchCertificate(GRIMSBY_PORTS, REFERENCE, "doc-1"))
             .isEqualTo(new CatchCertificateResponse(REFERENCE, "doc-1", "CATCH_CERTIFICATE", null, null,
-                new CatchCertificateResponse.ArrivalPortAndDate("GBGSY", null), null, null, null, null, null, null));
+                new CatchCertificateResponse.ArrivalPortAndDate("Grimsby", null), null, null, null, null, null, null));
     }
 
     @Test
@@ -287,6 +308,9 @@ class ConsignmentServiceTest {
         assertThatThrownBy(() -> service.findCatchCertificate(GRIMSBY_PORTS, REFERENCE, "PS-IS-2026-11021-01"))
             .isInstanceOf(NotFoundException.class)
             .hasMessage("Document not found with id: PS-IS-2026-11021-01");
+        assertThatThrownBy(() -> service.openCatchCertificate(GRIMSBY_PORTS, REFERENCE, "PS-IS-2026-11021-01"))
+            .isInstanceOf(NotFoundException.class);
+        verifyNoInteractions(documentContent);
     }
 
     @ParameterizedTest
@@ -326,6 +350,9 @@ class ConsignmentServiceTest {
         assertThatThrownBy(() -> service.findCatchCertificate(GRIMSBY_PORTS, REFERENCE, "doc-1"))
             .isInstanceOf(NotFoundException.class)
             .hasMessage("Consignment not found with reference: " + REFERENCE);
+        assertThatThrownBy(() -> service.openCatchCertificate(GRIMSBY_PORTS, REFERENCE, "doc-1"))
+            .isInstanceOf(NotFoundException.class);
+        verifyNoInteractions(documentContent);
     }
 
     @Test
@@ -337,6 +364,9 @@ class ConsignmentServiceTest {
             .isInstanceOf(InspectionForbiddenException.class);
         assertThatThrownBy(() -> service.findCatchCertificate(GRIMSBY_PORTS, REFERENCE, "doc-9"))
             .isInstanceOf(InspectionForbiddenException.class);
+        assertThatThrownBy(() -> service.openCatchCertificate(GRIMSBY_PORTS, REFERENCE, "doc-9"))
+            .isInstanceOf(InspectionForbiddenException.class);
+        verifyNoInteractions(documentContent);
     }
 
     private static NotificationAggregate certifiedConsignment(String port) {
@@ -373,7 +403,7 @@ class ConsignmentServiceTest {
         stored.setStatus(NotificationStatus.SUBMITTED);
         stored.setInspectionStatus(InspectionStatus.IN_PROGRESS);
         stored.setNotification(new Notification(null,
-            new Arrival(null, null, null, null, Instant.parse("2026-11-30T06:00:00Z")),
+            new Arrival("GBGSY", null, null, null, Instant.parse("2026-11-30T06:00:00Z")),
             null, "IS", null, null,
             List.of(new Commodity("03024400", "Mackerel, fresh or chilled",
                 List.of(new Species("MAC", "Atlantic mackerel", "Scomber scombrus", 1200.0, 1150.0)),
@@ -387,6 +417,7 @@ class ConsignmentServiceTest {
 
     private static NotificationAggregate detailedConsignment() {
         var stored = listedConsignment();
+        stored.setSubmittedAt(Instant.parse("2026-06-30T23:55:04.236Z"));
         var listed = stored.getNotification();
         stored.setNotification(new Notification(
             new Notification.Transport(TransportMode.VESSEL, "NORDIC STAR", "9876543", null, null,

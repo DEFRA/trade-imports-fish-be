@@ -2,13 +2,14 @@
 
 Send the port UUID in the `Authorization` header on every inspection request. These routes read the `notifications` collection; they do not submit or update a notification.
 
-|                         Route                          |                                                                                                             Selection                                                                                                             |
-|--------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `GET /consignments?limit=10&offset=0`                  | A page of submitted notifications at the caller's port, newest `submittedAt` first, then descending ID. Port filtering happens before sorting and pagination. `limit` defaults to 10 and is capped at 10; `offset` defaults to 0. |
-| `GET /consignments/{reference}`                        | A submitted notification with this reference, at the caller's port. Used by both the dashboard search by reference and the consignment page.                                                                                      |
-| `GET /consignments/{reference}/documents/{documentId}` | An entry in `notification.documents` whose `documentId` matches and whose `documentType` is `CATCH_CERTIFICATE`, on a submitted notification at the inspector's port. The consignment access check runs first.                    |
+|                             Route                              |                                                                                                             Selection                                                                                                             |
+|----------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `GET /consignments?limit=10&offset=0`                          | A page of submitted notifications at the caller's port, newest `submittedAt` first, then descending ID. Port filtering happens before sorting and pagination. `limit` defaults to 10 and is capped at 10; `offset` defaults to 0. |
+| `GET /consignments/{reference}`                                | A submitted notification with this reference, at the caller's port. Used by both the dashboard search by reference and the consignment page.                                                                                      |
+| `GET /consignments/{reference}/documents/{documentId}`         | An entry in `notification.documents` whose `documentId` matches and whose `documentType` is `CATCH_CERTIFICATE`, on a submitted notification at the inspector's port. The consignment access check runs first.                    |
+| `GET /consignments/{reference}/documents/{documentId}/content` | The original catch certificate PDF for that document, streamed inline from S3. The same consignment and catch certificate checks run first. See [PDF content](#pdf-content).                                                      |
 
-All three routes return stored data. A missing, draft or deleted reference returns `404`. A submitted reference at a different port returns `403`, so a caller with a valid port assignment can distinguish that case from a missing reference. On the document route, `403` takes precedence over document lookup, so a document at another port returns `403` whether or not it exists; a document absent from a consignment at the caller's port, or one that is not a catch certificate, returns `404`.
+The first three routes return stored data; the content route streams the uploaded file. A missing, draft or deleted reference returns `404`. A submitted reference at a different port returns `403`, so a caller with a valid port assignment can distinguish that case from a missing reference. On the document route, `403` takes precedence over document lookup, so a document at another port returns `403` whether or not it exists; a document absent from a consignment at the caller's port, or one that is not a catch certificate, returns `404`.
 
 The consignment response's `status` is the inspection workflow status, stored separately as `inspectionStatus`. A successful notification submission initializes it to `IN_PROGRESS`. The possible values are `SUBMITTED`, `REQUIRES_DOCUMENT_CHECK`, `IN_PROGRESS`, `REQUEST_ADDITIONAL_INFORMATION`, `REFERRED_TO_MMO`, `COMPLETED`, `REQUIRES_PHYSICAL_INSPECTION`, `APPEAL_UNDER_REVIEW`, `REFERRED_TO_ENFORCEMENT`, `REJECTED` and `CLOSED`. A record without a stored value returns no `status`. The notification lifecycle `status` remains `SUBMITTED` and continues to control draft/submission behavior and consignment visibility. These inspection routes do not yet provide an endpoint to change workflow status. Risk flags are not currently stored, derived or returned by this API.
 
@@ -30,7 +31,7 @@ Invoke-RestMethod 'http://localhost:8085/consignments' -Headers $headers
 
 [`InspectionPortResolver`](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/java/uk/gov/defra/trade/imports/fish/be/service/InspectionPortResolver.java) holds this fixed map. The UUID selects a port; it does not verify the caller's identity. There is no separate role check. The header does not apply to the [notification draft routes](api.md).
 
-MongoDB stores the code or name in `notification.arrival.portOfEntry`, not the header UUID. All three routes ignore case and leading or trailing whitespace in the stored port, including non-breaking spaces and other Unicode separators. For example, ` gbgsy ` and `Grimsby` match Grimsby, but `GB GSY` and `Port of Grimsby` do not. Only `SUBMITTED` records are visible; creating a draft alone will not populate the list.
+MongoDB stores the code or name in `notification.arrival.portOfEntry`, not the header UUID. The list, detail and certificate routes ignore case and leading or trailing whitespace in the stored port, including non-breaking spaces and other Unicode separators. For example, ` gbgsy ` and `Grimsby` match Grimsby, but `GB GSY` and `Port of Grimsby` do not. Only `SUBMITTED` records are visible; creating a draft alone will not populate the list.
 
 ## List response
 
@@ -44,7 +45,7 @@ MongoDB stores the code or name in `notification.arrival.portOfEntry`, not the h
     {
       "reference": "GBN-FIS-26-M4X9B",
       "status": "IN_PROGRESS",
-      "arrival": { "expectedArrivalAt": "2026-11-30T06:00:00Z" },
+      "arrival": { "portOfEntry": "Grimsby", "expectedArrivalAt": "2026-11-30T06:00:00Z" },
       "importer": { "name": "New England Seafood International Ltd" },
       "countryOfExport": "IS",
       "commodities": [
@@ -78,7 +79,8 @@ The list omits fishery product weights, party EORI and contact details, and inte
 {
   "reference": "GBN-FIS-26-M4X9B",
   "status": "IN_PROGRESS",
-  "arrival": { "expectedArrivalAt": "2026-11-30T06:00:00Z" },
+  "subbmitedAtDate": "2026-11-27T10:15:00Z",
+  "arrival": { "portOfEntry": "Grimsby", "expectedArrivalAt": "2026-11-30T06:00:00Z" },
   "importer": { "name": "New England Seafood International Ltd", "eori": "GB123456789012" },
   "transport": {
     "mode": "VESSEL",
@@ -103,7 +105,7 @@ The list omits fishery product weights, party EORI and contact details, and inte
 }
 ```
 
-Weights are the importer's declared weights. The notification stores no separate catch certificate, processing statement or non-manipulation declaration weights, so none are returned. Agent, exporter, contact details, addresses, `submittedAt`, CHED, border control post, fishery product weights and internal identifiers are not read or returned. The port of entry is read only to make the access decision.
+Weights are the importer's declared weights. The notification stores no separate catch certificate, processing statement or non-manipulation declaration weights, so none are returned. The notification's `submittedAt` is returned as `subbmitedAtDate` (the property name is spelled this way in [`ConsignmentDetailResponse`](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/java/uk/gov/defra/trade/imports/fish/be/controller/dto/ConsignmentDetailResponse.java)). `arrival.portOfEntry` (also on list items) is the display name (`Grimsby` or `Dover`) when the stored value matches a known port, otherwise the stored value. Agent, exporter, contact details, addresses, CHED, border control post, fishery product weights and internal identifiers are not read or returned.
 
 ## Catch certificate response
 
@@ -120,7 +122,7 @@ If multiple document types share a `documentId`, the route selects the first `CA
   "documentType": "CATCH_CERTIFICATE",
   "documentReference": "ISL 2026 CC 004417",
   "reviewStatus": "COMPLETE",
-  "arrival": { "portOfEntry": "GBGSY", "expectedArrivalDate": "2026-11-30" },
+  "arrival": { "portOfEntry": "Grimsby", "expectedArrivalDate": "2026-11-30" },
   "transport": {
     "mode": "VESSEL",
     "vesselName": "NORDIC STAR",
@@ -164,3 +166,17 @@ If multiple document types share a `documentId`, the route selects the first `CA
 ```
 
 Only the matching document entry is returned, not the full `documents` list. `transport.vesselName` is the carrying vessel, not the fishing vessel, and `arrival.portOfEntry` / `expectedArrivalDate` stand in for the certificate's port and date of landing. Catch area, catch dates, fishing licence, flag state, call sign and validating authority are not stored in V1 and are not returned. Party fields are copied by name, so any other stored party keys, internal identifiers, `creationRequest` and `declaration` are never returned.
+
+## PDF content
+
+`GET /consignments/{reference}/documents/{documentId}/content` returns `200` with `application/pdf`, `Cache-Control: no-store`, `X-Content-Type-Options: nosniff` and an inline `Content-Disposition` (with a sanitized filename when the upload has one). `Content-Length` is set when S3 reports it. Access checks match the certificate route: `401`/`403` for the header or port, `404` for a missing consignment or a document that is not a catch certificate.
+
+[`DocumentContentService`](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/java/uk/gov/defra/trade/imports/fish/be/service/DocumentContentService.java) then finds the file in the `document_sets` collection:
+
+- It reads document sets with `notificationReferenceNumber` equal to the reference and `uploadStatus` of `ready`.
+- It selects the file whose `fileId` equals the `documentId`, with `fileStatus` of `complete`, no `deletedAt` and `removed` not `true`.
+- More than one matching active file, or a file whose `s3Bucket` is not the configured documents bucket, fails with `500`.
+- A file without `s3Bucket` or `s3Key`, a missing S3 object, or an object that does not start with `%PDF-` returns `404`. The bytes are checked rather than the stored content type.
+- Other S3 or read failures surface as `500`.
+
+The bucket is `cdp.s3.documents-bucket` (`CDP_DOCUMENTS_BUCKET`, default `trade-imports-fish-documents`); see [Configuration](configuration.md#s3-documents).

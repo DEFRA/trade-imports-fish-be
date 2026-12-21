@@ -1,6 +1,7 @@
 package uk.gov.defra.trade.imports.fish.be.controller.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import java.time.Instant;
 import java.util.List;
 
 import uk.gov.defra.trade.imports.fish.be.controller.dto.ConsignmentListItem.ArrivalTiming;
@@ -11,6 +12,7 @@ import uk.gov.defra.trade.imports.fish.be.controller.dto.ConsignmentListItem.Doc
 public record ConsignmentDetailResponse(
     String reference,
     String status,
+    Instant subbmitedAtDate,
     ArrivalTiming arrival,
     PartyIdentity importer,
     TransportSummary transport,
