@@ -2,16 +2,16 @@
 
 [`GlobalExceptionHandler`](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/java/uk/gov/defra/trade/imports/fish/be/exceptions/GlobalExceptionHandler.java) is Spring REST controller advice. The errors it handles use `application/problem+json`. Errors left to Spring, such as a missing route, may have a different format.
 
-| Status |              Type suffix               |                                                              When returned                                                              |                              Response detail                              |
-|--------|----------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------|
-| `400`  | `validation-error`                     | A parsed body fails Bean Validation                                                                                                     | Validation summary and an `errors` map by field                           |
-| `400`  | `validation-error`                     | The body is unreadable (for example malformed JSON or an unknown field), a required header is missing, or an identifier cannot be bound | Generic guidance about the body, identifiers and headers; no `errors` map |
-| `404`  | `not-found`                            | A valid ID does not match a notification                                                                                                | `Notification not found with id: ...`                                     |
-| `409`  | `conflict`                             | The create key has already been used for a different request, or an update targets a different organisation or non-draft status         | The service's conflict message                                            |
-| `503`  | `commodity-reference-data-unavailable` | Commodity reference data needed for a PATCH request is unavailable                                                                      | `Commodity reference data is unavailable. Please try again later.`        |
-| `500`  | `internal-error`                       | An unexpected runtime exception reaches the advice                                                                                      | Generic message; the exception is logged server-side                      |
+| Status |              Type suffix               |                                                         When returned                                                         |                              Response detail                              |
+|--------|----------------------------------------|-------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------|
+| `400`  | `validation-error`                     | A parsed body fails Bean Validation or a commodity selection is invalid                                                       | Validation summary and an `errors` map by field                           |
+| `400`  | `validation-error`                     | Unreadable body, missing required header or query parameter, blank organisation query parameter or identifier binding failure | Generic guidance about the body, identifiers and headers; no `errors` map |
+| `404`  | `not-found`                            | Missing notification, document set or file, or no active registration for a first document-set save                           | The service's resource-specific message                                   |
+| `409`  | `conflict`                             | Conflicting replay, ownership or draft-state mismatch, duplicate registration or already attached document ID                 | The service's conflict message                                            |
+| `503`  | `commodity-reference-data-unavailable` | Commodity reference data needed for a PATCH request is unavailable                                                            | `Commodity reference data is unavailable. Please try again later.`        |
+| `500`  | `internal-error`                       | An unexpected runtime exception reaches the advice                                                                            | Generic message; the exception is logged server-side                      |
 
-Each type is prefixed by `https://api.cdp.defra.cloud/problems/`. See [Request validation](api.md#request-validation) for the accepted payload and UUID format. Malformed JSON is an unreadable body and returns `400`, not `500`.
+Each type is prefixed by `https://api.cdp.defra.cloud/problems/`. See [notification request validation](api.md#request-validation) and [supporting documents](document-api.md) for route-specific requirements. Malformed JSON is an unreadable body and returns `400`, not `500`.
 
 ## Field validation example
 
@@ -44,4 +44,4 @@ Example response body:
 
 ## Log correlation
 
-The advice logs invalid requests, missing notifications and conflicts at `WARN`, and unexpected errors at `ERROR` with a stack trace. If the caller supplied a nonblank [tracing header](filters.md#request-tracing), the response includes `traceId`. Use it to find the corresponding `trace.id` in service logs.
+The advice logs invalid requests, missing resources and conflicts at `WARN`. It logs unavailable commodity reference data and unexpected errors at `ERROR` with a stack trace. If the caller supplied a nonblank [tracing header](filters.md#request-tracing), the response includes `traceId`. Use it to find the corresponding `trace.id` in service logs.

@@ -13,7 +13,7 @@ Actuator uses `/` as its base path. The default configuration exposes these rout
 
 The default health response shows only `status` (for example, `{"status":"UP"}` with HTTP `200`). The Docker image probes this route. MongoDB health checks are disabled by default, so an `UP` response does not confirm database connectivity. There is no separate liveness or readiness group configured.
 
-The `local` profile also exposes `/env` and changes health details to `when-authorized`. See [Configuration](configuration.md#actuator-and-service-info) for the properties and defaults.
+The `local` profile also exposes `/env` and changes health details to `when-authorized`. The [integration-test profile](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/test/resources/application-integration-test.yml) restricts exposure to `health`; that restriction is not the application default. See [Configuration](configuration.md#actuator-and-service-info) for the properties and defaults.
 
 ## Structured logging
 
@@ -36,18 +36,20 @@ Example event (selected fields):
 
 `management.metrics.enable.*` is a deny-by-default allowlist. It enables the following meters in [`application.yml`](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/resources/application.yml):
 
-|                       Meter or group                        |                            What it measures                            |
-|-------------------------------------------------------------|------------------------------------------------------------------------|
-| `notification_created`                                      | Successful inserts, excluding idempotent replays                       |
-| `notification_updated`                                      | Successful updates, including PATCH requests that repeat stored values |
-| `controller.createNotification.time`                        | POST handler timing                                                    |
-| `controller.getNotification.time`                           | GET handler timing                                                     |
-| `controller.updateNotification.time`                        | PATCH handler timing                                                   |
-| `jvm.memory.committed`, `jvm.memory.used`, `jvm.memory.max` | JVM memory measurements                                                |
-| `jvm.threads.live`, `jvm.threads.peak`                      | JVM thread counts                                                      |
-| `http.server.requests.active`                               | Active HTTP request measurements                                       |
+|                       Meter or group                        |                         What it measures                          |
+|-------------------------------------------------------------|-------------------------------------------------------------------|
+| `notification_created`                                      | Successful inserts, excluding idempotent replays                  |
+| `notification_updated`                                      | Successful notification PATCH requests, including repeated values |
+| `controller.createNotification.time`                        | POST handler timing                                               |
+| `controller.getNotification.time`                           | GET handler timing                                                |
+| `controller.updateNotification.time`                        | PATCH handler timing                                              |
+| `jvm.memory.committed`, `jvm.memory.used`, `jvm.memory.max` | JVM memory measurements                                           |
+| `jvm.threads.live`, `jvm.threads.peak`                      | JVM thread counts                                                 |
+| `http.server.requests.active`                               | Active HTTP request measurements                                  |
 
 The `controller` prefix is enabled, and the two notification counters are enabled explicitly using bracket syntax (for example, `"[notification_created]": true`) to preserve underscores. The standard completed-request meter `http.server.requests` is disabled by default. Some meters only appear once registered; for example, the creation counter is registered after the first successful insert.
+
+The handler timers belong to the [notification controller](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/java/uk/gov/defra/trade/imports/fish/be/controller/NotificationController.java). The [document routes](document-api.md) do not have equivalent timers. Attaching or removing a file can change the draft's `updatedAt` without incrementing `notification_updated`.
 
 ```bash
 curl http://localhost:8085/metrics

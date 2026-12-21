@@ -1,0 +1,10 @@
+package uk.gov.defra.trade.imports.fish.be.domain;
+
+public enum DocumentType {
+    CATCH_CERTIFICATE,
+    SIMPLIFIED_CATCH_CERTIFICATE,
+    REEXPORT_CATCH_CERTIFICATE,
+    PROCESSING_STATEMENT,
+    NON_MANIPULATION_DECLARATION,
+    ADDITIONAL
+}
