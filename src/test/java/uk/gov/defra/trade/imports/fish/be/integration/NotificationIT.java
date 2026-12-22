@@ -268,6 +268,31 @@ class NotificationIT {
     }
 
     @Test
+    void submittedReceiptRetainsTheDocumentAttachedToTheDraft() throws Exception {
+        String id = createCompleteDraft();
+        String uploadId = UUID.randomUUID().toString();
+        String fileId = UUID.randomUUID().toString();
+        mockMvc.perform(post("/notifications/{id}/document-uploads", id)
+                .contentType(MediaType.APPLICATION_JSON).content("""
+                    {"organisationId":"represented-importer","uploadId":"%s"}
+                    """.formatted(uploadId)))
+            .andExpect(status().isCreated());
+        mockMvc.perform(post("/document-uploads/{uploadId}/document-sets", uploadId)
+                .contentType(MediaType.APPLICATION_JSON).content("""
+                    {"organisationId":"represented-importer","uploadStatus":"ready","files":[
+                      {"fileId":"%s","filename":"cert.pdf","fileStatus":"complete",
+                       "s3Bucket":"uploads","s3Key":"scanned/file"}]}
+                    """.formatted(fileId)))
+            .andExpect(status().isCreated());
+
+        int version = readNotification(id).path("concurrencyToken").intValue();
+        mockMvc.perform(submit(id, version)).andExpect(status().isOk());
+        mockMvc.perform(ownedRead(id).param("status", "SUBMITTED"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.notification.documents[0].documentId").value(fileId));
+    }
+
+    @Test
     void onlyTheOwningOrganisationCanReadASubmittedReceipt() throws Exception {
         String id = createCompleteDraft();
         var owner = get("/notifications/{id}", id).header("X-Organisation-Id", "represented-importer")

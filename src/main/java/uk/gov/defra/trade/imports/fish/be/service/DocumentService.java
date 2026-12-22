@@ -56,7 +56,6 @@ public class DocumentService {
         .writeConcern(WriteConcern.MAJORITY)
         .build();
 
-    private final NotificationService notificationService;
     private final UploadSessionRepository uploadSessions;
     private final DocumentSetRepository documentSets;
     private final MongoTemplate mongoTemplate;
@@ -281,7 +280,10 @@ public class DocumentService {
     }
 
     private NotificationAggregate findOwnedNotification(UUID notificationId, String organisationId) {
-        var notification = notificationService.findById(notificationId);
+        var notification = mongoTemplate.findOne(NotificationService.primaryById(notificationId), NotificationAggregate.class);
+        if (notification == null) {
+            throw new NotFoundException("Notification not found with id: " + notificationId);
+        }
         if (!notification.getOrganisationId().equals(organisationId)) {
             throw new ConflictException("Notification belongs to another organisation");
         }

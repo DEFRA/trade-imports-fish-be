@@ -11,7 +11,7 @@ The controller does not authenticate callers or check organisation membership. P
 |       Method and path       |                     Success                     |                                                        Input and domain errors                                                         |
 |-----------------------------|-------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------|
 | `POST /notifications`       | `201 Created` on first save, `200 OK` on replay | `400` invalid request, `409` conflicting reuse of the key                                                                              |
-| `GET /notifications/{id}`   | `200 OK` with the matching notification         | `400` invalid UUID or status, or missing organisation header; `404` no matching notification |
+| `GET /notifications/{id}`   | `200 OK` with the matching notification         | `400` invalid UUID or status, or missing organisation header; `404` no matching notification                                           |
 | `PATCH /notifications/{id}` | `200 OK` with the updated notification          | `400` invalid request, `404` notification not found, `409` organisation or status mismatch, `503` commodity reference data unavailable |
 
 There is no `PUT /notifications/{id}` route; Spring returns `405 Method Not Allowed` for it.
