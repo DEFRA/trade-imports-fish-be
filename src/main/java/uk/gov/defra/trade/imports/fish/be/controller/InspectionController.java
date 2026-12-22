@@ -13,7 +13,6 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.security.SecurityScheme;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.nio.charset.StandardCharsets;
-import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.http.CacheControl;
@@ -33,6 +32,7 @@ import org.springframework.web.bind.annotation.RestController;
 import uk.gov.defra.trade.imports.fish.be.controller.dto.CatchCertificateResponse;
 import uk.gov.defra.trade.imports.fish.be.controller.dto.ConsignmentDetailResponse;
 import uk.gov.defra.trade.imports.fish.be.controller.dto.ConsignmentListResponse;
+import uk.gov.defra.trade.imports.fish.be.exceptions.BadRequestException;
 import uk.gov.defra.trade.imports.fish.be.service.ConsignmentService;
 import uk.gov.defra.trade.imports.fish.be.service.InspectionPortResolver;
 
@@ -40,18 +40,18 @@ import uk.gov.defra.trade.imports.fish.be.service.InspectionPortResolver;
 @RequestMapping("/consignments")
 @Tag(name = "Inspections", description = "Read consignments for port health inspections")
 @SecurityScheme(name = "inspectionPort", type = SecuritySchemeType.APIKEY, in = SecuritySchemeIn.HEADER,
-    paramName = HttpHeaders.AUTHORIZATION, description = "Raw port UUID without a prefix")
+    paramName = HttpHeaders.AUTHORIZATION, description = "Raw inspection organisation UUID without a prefix")
 @SecurityRequirement(name = "inspectionPort")
 @ApiResponse(responseCode = "401", description = "Authorization header is required")
-@ApiResponse(responseCode = "403", description = "Unknown port UUID or consignment at a different port")
+@ApiResponse(responseCode = "403", description = "Unknown organisation UUID or consignment at a different port")
 @RequiredArgsConstructor
 public class InspectionController {
     private final ConsignmentService consignmentService;
     private final InspectionPortResolver portResolver;
 
-    @ModelAttribute(name = "ports", binding = false)
-    Set<String> resolvePorts(@RequestHeader(HttpHeaders.AUTHORIZATION) String authorization) {
-        return portResolver.portValuesFor(authorization);
+    @ModelAttribute(name = "port", binding = false)
+    String resolvePort(@RequestHeader(HttpHeaders.AUTHORIZATION) String organisationId) {
+        return portResolver.portFor(organisationId);
     }
 
     @GetMapping
@@ -60,11 +60,17 @@ public class InspectionController {
     @ApiResponse(responseCode = "400", description = "Invalid pagination parameters")
     @Timed("controller.getConsignments.time")
     public ConsignmentListResponse findAll(
-        @Parameter(hidden = true) @ModelAttribute("ports") Set<String> ports,
+        @Parameter(hidden = true) @ModelAttribute("port") String port,
         @RequestParam(defaultValue = "10") int limit,
         @RequestParam(defaultValue = "0") int offset
     ) {
-        return consignmentService.findAll(ports, limit, offset);
+        if (limit < 1) {
+            throw new BadRequestException("limit must be 1 or greater");
+        }
+        if (offset < 0) {
+            throw new BadRequestException("offset must be zero or greater");
+        }
+        return consignmentService.findAll(port, limit, offset);
     }
 
     @GetMapping("/{reference}")
@@ -73,10 +79,10 @@ public class InspectionController {
     @ApiResponse(responseCode = "404", description = "Consignment not found")
     @Timed("controller.getConsignment.time")
     public ConsignmentDetailResponse findByReference(
-        @Parameter(hidden = true) @ModelAttribute("ports") Set<String> ports,
+        @Parameter(hidden = true) @ModelAttribute("port") String port,
         @PathVariable String reference
     ) {
-        return consignmentService.findByReference(ports, reference);
+        return consignmentService.findByReference(port, reference);
     }
 
     //TODO: This shouldn't be catch Certificate response only - change the name to be more generic
@@ -86,11 +92,11 @@ public class InspectionController {
     @ApiResponse(responseCode = "404", description = "Consignment missing, or document missing or not a catch certificate")
     @Timed("controller.getConsignmentDocument.time")
     public CatchCertificateResponse findDocument(
-        @Parameter(hidden = true) @ModelAttribute("ports") Set<String> ports,
+        @Parameter(hidden = true) @ModelAttribute("port") String port,
         @PathVariable String reference,
         @PathVariable String documentId
     ) {
-        return consignmentService.findCatchCertificate(ports, reference, documentId);
+        return consignmentService.findCatchCertificate(port, reference, documentId);
     }
 
     @GetMapping(value = "/{reference}/documents/{documentId}/content", produces = MediaType.APPLICATION_PDF_VALUE)
@@ -102,11 +108,11 @@ public class InspectionController {
     @ApiResponse(responseCode = "500", description = "Document storage or retrieval failure")
     @Timed("controller.getConsignmentDocumentContent.time")
     public ResponseEntity<InputStreamResource> documentContent(
-        @Parameter(hidden = true) @ModelAttribute("ports") Set<String> ports,
+        @Parameter(hidden = true) @ModelAttribute("port") String port,
         @PathVariable String reference,
         @PathVariable String documentId
     ) {
-        var pdf = consignmentService.openCatchCertificate(ports, reference, documentId);
+        var pdf = consignmentService.openCatchCertificate(port, reference, documentId);
         var response = ResponseEntity.ok()
             .contentType(MediaType.APPLICATION_PDF)
             .cacheControl(CacheControl.noStore())

@@ -1,6 +1,6 @@
 # Inspection API
 
-Send the port UUID in the `Authorization` header on every inspection request. These routes read the `notifications` collection; they do not submit or update a notification.
+Send the inspection organisation's UUID in the `Authorization` header on every inspection request. Each organisation maps to exactly one port. These routes read the `notifications` collection; they do not submit or update a notification.
 
 |                             Route                              |                                                                                                             Selection                                                                                                             |
 |----------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -24,14 +24,14 @@ Invoke-RestMethod 'http://localhost:8085/consignments' -Headers $headers
 
 [`InspectionController`](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/java/uk/gov/defra/trade/imports/fish/be/controller/InspectionController.java) checks the header before pagination or database access. A missing header returns `401`. A present value that does not exactly match one of the following keys returns `403`, including an empty value, a prefixed UUID, an unknown UUID or multiple values.
 
-|         `Authorization` value          |  Port   | UN/LOCODE |   Text    |
-|----------------------------------------|---------|-----------|-----------|
-| `7c9e6679-7425-40de-944b-e07fc1f90ae7` | Grimsby | `GBGSY`   | `GRIMSBY` |
-| `b3f1a2d4-5e68-4c1b-9a37-2d8e4f6a1c05` | Dover   | `GBDVR`   | `DOVER`   |
+|         `Authorization` value          |  Port   |
+|----------------------------------------|---------|
+| `7c9e6679-7425-40de-944b-e07fc1f90ae7` | Grimsby |
+| `b3f1a2d4-5e68-4c1b-9a37-2d8e4f6a1c05` | Dover   |
 
 [`InspectionPortResolver`](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/java/uk/gov/defra/trade/imports/fish/be/service/InspectionPortResolver.java) holds this fixed map. The UUID selects a port; it does not verify the caller's identity. There is no separate role check. The header does not apply to the [notification draft routes](api.md).
 
-MongoDB stores the code or name in `notification.arrival.portOfEntry`, not the header UUID. The list, detail and certificate routes ignore case and leading or trailing whitespace in the stored port, including non-breaking spaces and other Unicode separators. For example, ` gbgsy ` and `Grimsby` match Grimsby, but `GB GSY` and `Port of Grimsby` do not. Only `SUBMITTED` records are visible; creating a draft alone will not populate the list.
+All four routes match only the port name in `notification.arrival.portOfEntry`, ignoring case and leading or trailing whitespace, including non-breaking spaces and other Unicode separators. For example, ` gRiMsBy ` matches Grimsby, but `Grim sby`, `Port of Grimsby` and the UN/LOCODE `GBGSY` do not. Only `SUBMITTED` records are visible; creating a draft alone will not populate the list.
 
 ## List response
 
@@ -105,7 +105,7 @@ The list omits fishery product weights, party EORI and contact details, and inte
 }
 ```
 
-Weights are the importer's declared weights. The notification stores no separate catch certificate, processing statement or non-manipulation declaration weights, so none are returned. The notification's `submittedAt` is returned as `subbmitedAtDate` (the property name is spelled this way in [`ConsignmentDetailResponse`](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/java/uk/gov/defra/trade/imports/fish/be/controller/dto/ConsignmentDetailResponse.java)). `arrival.portOfEntry` (also on list items) is the display name (`Grimsby` or `Dover`) when the stored value matches a known port, otherwise the stored value. Agent, exporter, contact details, addresses, CHED, border control post, fishery product weights and internal identifiers are not read or returned.
+Weights are the importer's declared weights. The notification stores no separate catch certificate, processing statement or non-manipulation declaration weights, so none are returned. The notification's `submittedAt` is returned as `subbmitedAtDate` (the property name is spelled this way in [`ConsignmentDetailResponse`](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/java/uk/gov/defra/trade/imports/fish/be/controller/dto/ConsignmentDetailResponse.java)). `arrival.portOfEntry` is the assigned port's display name (`Grimsby` or `Dover`) on list items, details and certificates. Agent, exporter, contact details, addresses, CHED, border control post, fishery product weights and internal identifiers are not read or returned.
 
 ## Catch certificate response
 

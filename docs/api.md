@@ -4,7 +4,7 @@ The [notification API](https://github.com/DEFRA/trade-imports-fish-be/blob/main/
 
 The local base URL is `http://localhost:8085`. Swagger UI is at `/swagger-ui.html`, and the OpenAPI definition is at `/v3/api-docs`. Send `application/json` for POST and PATCH; `application/merge-patch+json` is not accepted. Successful responses return JSON. See [Error Handling](error-handling.md) for error response bodies and [Monitoring & Observability](monitoring.md#actuator-endpoints) for Actuator routes.
 
-The notification controller does not authenticate callers or check organisation membership. On PATCH, it checks that the organisation ID in the body matches the stored value; this is not an authorization check. GET looks up the notification by ID alone. The separate [inspection API](inspection-api.md#authorization-header) uses a raw UUID in the `Authorization` header to select a port.
+The controller does not authenticate callers or check organisation membership. On PATCH, it checks that the organisation ID in the body matches the stored value; this is not an authorization check. GET looks up the notification by ID alone.
 
 ## Routes
 
@@ -20,6 +20,7 @@ There is no `PUT /notifications/{id}` route; Spring returns `405 Method Not Allo
 
 POST requires the `Idempotency-Key` header. The key and the `{id}` path parameter must use the canonical `8-4-4-4-12` hexadecimal UUID format. Either case is accepted; the service uses the lowercase UUID as the notification ID.
 
+See the [notification draft API contract](notification-api.md#request-and-response-fields) for the accepted POST and PATCH fields and the [controller tests](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/test/java/uk/gov/defra/trade/imports/fish/be/controller/NotificationControllerTest.java) for invalid requests.
 POST accepts exactly these fields:
 
 |             Field             |                                            Accepted values                                             |
@@ -42,7 +43,7 @@ Unknown fields are rejected at every level. This includes the legacy flat `trans
 
 ### Create or replay a draft
 
-Use the journey UUID as the `Idempotency-Key`. Both a first save and a successful replay return `Location: /notifications/{id}` and a notification body. Reusing the key with the original organisation, transport mode and creator metadata returns the original creation representation, even after an update. Its notification content contains only the original transport mode and `updatedAt` is set to `createdAt`. Reusing the key with different values returns `409 Conflict`. Use GET to retrieve the current notification.
+Use the journey UUID as the `Idempotency-Key`. Both a first save and a successful replay return `Location: /notifications/{id}` and a notification body. Reusing the key with the original organisation, transport mode and creator metadata returns the original creation representation, even after an update. Its notification content contains only the original transport mode and `updatedAt` is set to `createdAt`. Reusing it with different values returns `409 Conflict`. Use GET to retrieve the current notification.
 
 ```bash
 ID=$(uuidgen)
@@ -72,13 +73,9 @@ Example `201 Created` response body:
 
 ### Update and read a draft
 
-PATCH is a partial update. It is not an upsert and not RFC JSON Merge Patch. For a `DRAFT` with a matching organisation ID, it saves only the supplied sections in one atomic update and refreshes `updatedAt`. Omitted sections and fields are preserved. The server also derives some fields:
+PATCH is a partial update, not an upsert or RFC JSON Merge Patch. It returns the full current notification and refreshes `updatedAt` even when the supplied values are unchanged. [Core Services](services.md#atomic-updates) describes the atomic MongoDB update.
 
-- An arrival replaces the port of entry, date and time, and adds `expectedArrivalAt`, the UK local date and time converted to UTC. A stored `borderControlPost` is preserved.
-- A country of export adds `exportRegion`: `EU` for an EU-27 country and `REST_OF_WORLD` otherwise. A `REST_OF_WORLD` country saves the CHED reference; an `EU` country removes any stored `ched`.
-- A transport mode change does not clear other stored transport fields.
-
-Repeating the same PATCH still performs an update. The response is the full current notification. [Core Services](services.md#atomic-updates) describes the MongoDB update.
+This example combines [arrival](notification-api.md#arrival-details) and [export details](notification-api.md#country-of-export-and-ched-reference). Use a future arrival date when running it. A [commodity list](notification-api.md#commodity-details) can be saved separately or in the same request.
 
 ```bash
 curl -i -X PATCH "http://localhost:8085/notifications/$ID" \

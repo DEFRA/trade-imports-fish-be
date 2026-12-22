@@ -24,6 +24,7 @@ import uk.gov.defra.trade.imports.fish.be.controller.dto.ConsignmentListItem.Doc
 import uk.gov.defra.trade.imports.fish.be.controller.dto.ConsignmentListItem.PartyName;
 import uk.gov.defra.trade.imports.fish.be.controller.dto.ConsignmentListItem.SpeciesLine;
 import uk.gov.defra.trade.imports.fish.be.domain.Commodity;
+import uk.gov.defra.trade.imports.fish.be.domain.DocumentRef;
 import uk.gov.defra.trade.imports.fish.be.domain.Notification;
 import uk.gov.defra.trade.imports.fish.be.domain.NotificationAggregate;
 import uk.gov.defra.trade.imports.fish.be.domain.Species;
@@ -33,13 +34,13 @@ final class ConsignmentMapper {
 
     private ConsignmentMapper() {}
 
-    static ConsignmentListItem toListItem(NotificationAggregate consignment) {
+    static ConsignmentListItem toListItem(NotificationAggregate consignment, String port) {
         var notification = consignment.getNotification();
         if (notification == null) {
             return new ConsignmentListItem(consignment.getReference(), inspectionStatusName(consignment),
                 null, null, null, null, null);
         }
-        var arrival = toArrivalTiming(notification);
+        var arrival = toArrivalTiming(notification, port);
         return new ConsignmentListItem(
             consignment.getReference(),
             inspectionStatusName(consignment),
@@ -50,7 +51,7 @@ final class ConsignmentMapper {
             toDocumentSummaries(notification.documents()));
     }
 
-    static ConsignmentDetailResponse toDetail(NotificationAggregate consignment) {
+    static ConsignmentDetailResponse toDetail(NotificationAggregate consignment, String port) {
         var notification = consignment.getNotification();
         var submittedAt = consignment.getSubmittedAt();
         if (notification == null) {
@@ -61,7 +62,7 @@ final class ConsignmentMapper {
             consignment.getReference(),
             inspectionStatusName(consignment),
             submittedAt,
-            toArrivalTiming(notification),
+            toArrivalTiming(notification, port),
             toPartyIdentity(notification.importer()),
             toTransportSummary(notification.transport()),
             countryName(notification.countryOfExport()),
@@ -69,19 +70,18 @@ final class ConsignmentMapper {
             toDocumentSummaries(notification.documents()));
     }
 
-    static CatchCertificateResponse toCatchCertificate(NotificationAggregate consignment,
-                                                       Map<String, Object> document) {
+    static CatchCertificateResponse toCatchCertificate(NotificationAggregate consignment, DocumentRef document,
+                                                        String port) {
         var notification = consignment.getNotification();
         var arrival = notification.arrival();
         var transport = notification.transport();
         return new CatchCertificateResponse(
             consignment.getReference(),
-            text(document, "documentId"),
-            text(document, "documentType"),
-            text(document, "documentReference"),
-            text(document, "reviewStatus"),
-            arrival == null ? null : new ArrivalPortAndDate(
-                InspectionPortResolver.displayName(arrival.portOfEntry()), arrival.expectedArrivalDate()),
+            document.documentId(),
+            document.documentType().name(),
+            document.documentReference(),
+            document.reviewStatus(),
+            arrival == null ? null : new ArrivalPortAndDate(port, arrival.expectedArrivalDate()),
             transport == null ? null : new CertificateTransport(
                 transportModeName(transport), transport.vesselName(),
                 transport.imoNumber(), transport.containerNumbers(), transport.transportDocumentReference()),
@@ -138,12 +138,12 @@ final class ConsignmentMapper {
             .toList();
     }
 
-    private static ArrivalTiming toArrivalTiming(Notification notification) {
+    private static ArrivalTiming toArrivalTiming(Notification notification, String port) {
         var arrival = notification.arrival();
         if (arrival == null || (arrival.portOfEntry() == null && arrival.expectedArrivalAt() == null)) {
             return null;
         }
-        return new ArrivalTiming(InspectionPortResolver.displayName(arrival.portOfEntry()), arrival.expectedArrivalAt());
+        return new ArrivalTiming(port, arrival.expectedArrivalAt());
     }
 
     private static PartyIdentity toPartyIdentity(Map<String, Object> party) {
@@ -189,11 +189,14 @@ final class ConsignmentMapper {
             .toList();
     }
 
-    private static List<DocumentSummary> toDocumentSummaries(List<Map<String, Object>> documents) {
+    private static List<DocumentSummary> toDocumentSummaries(List<DocumentRef> documents) {
         return documents == null ? null : documents.stream()
             .filter(Objects::nonNull)
-            .map(document -> new DocumentSummary(text(document, "documentId"), text(document, "documentType"),
-                text(document, "documentReference"), text(document, "reviewStatus")))
+            .map(document -> new DocumentSummary(
+                document.documentId(),
+                document.documentType() == null ? null : document.documentType().name(),
+                document.documentReference(),
+                document.reviewStatus()))
             .toList();
     }
 

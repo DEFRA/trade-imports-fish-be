@@ -1,0 +1,2 @@
+compose/floci/start.d/10-setup-resources.sh text eol=lf
+src/test/resources/s3/**/*.pdf binary

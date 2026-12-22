@@ -1,6 +1,6 @@
 # Configuration
 
-The main configuration is in [`application.yml`](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/resources/application.yml). The tables list the defaults there and the environment variables explicitly referenced by that file.
+The tables describe defaults in [`application.yml`](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/resources/application.yml). The [local profile and Compose](#local-profile-and-compose) override some of these values.
 
 ## Server
 
@@ -30,18 +30,28 @@ The main configuration is in [`application.yml`](https://github.com/DEFRA/trade-
 
 ## CDP and AWS
 
-|         Property          |   Environment variable   |         Default         |                                             Purpose                                              |
-|---------------------------|--------------------------|-------------------------|--------------------------------------------------------------------------------------------------|
-| `cdp.certificate`         | `TRUSTSTORE_CDP_ROOT_CA` | Empty                   | Base64-encoded X.509 root certificate added to the JVM trust roots in the custom SSL context     |
-| `cdp.service-version`     | `SERVICE_VERSION`        | `0.0.0-local`           | Service version in logs and `/info`                                                              |
-| `cdp.tracing.header-name` | `TRACING_HEADER`         | `x-cdp-request-id`      | Trace correlation header                                                                         |
-| `cdp.proxyUrl`            | `HTTP_PROXY`             | Empty                   | Proxy URL with a host and port, applied to Java HTTP and HTTPS clients that use the JVM defaults |
-| `aws.region`              | `AWS_REGION`             | `eu-west-2`             | Region for the configured STS client                                                             |
-| `aws.emf.namespace`       | `AWS_EMF_NAMESPACE`      | `trade-imports-fish-be` | Namespace read by the EMF publisher                                                              |
+|         Property          |   Environment variable   |            Default             |                                             Purpose                                              |
+|---------------------------|--------------------------|--------------------------------|--------------------------------------------------------------------------------------------------|
+| `cdp.certificate`         | `TRUSTSTORE_CDP_ROOT_CA` | Empty                          | Base64-encoded X.509 root certificate added to the JVM trust roots in the custom SSL context     |
+| `cdp.service-version`     | `SERVICE_VERSION`        | `0.0.0-local`                  | Service version in logs and `/info`                                                              |
+| `cdp.tracing.header-name` | `TRACING_HEADER`         | `x-cdp-request-id`             | Trace correlation header                                                                         |
+| `cdp.proxyUrl`            | `HTTP_PROXY`             | Empty                          | Proxy URL with a host and port, applied to Java HTTP and HTTPS clients that use the JVM defaults |
+| `cdp.s3.documents-bucket` | `CDP_DOCUMENTS_BUCKET`   | `trade-imports-fish-documents` | Declared bucket name; not used to validate or select the S3 location in a document set           |
+| `aws.region`              | `AWS_REGION`             | `eu-west-2`                    | Region for the configured STS client                                                             |
+| `aws.emf.namespace`       | `AWS_EMF_NAMESPACE`      | `trade-imports-fish-be`        | Namespace read by the EMF publisher                                                              |
 
 The STS client uses the AWS SDK's `DefaultCredentialsProvider` chain. The draft service does not call STS directly.
 
 `cdp.metrics.enabled`, `cdp.cloudwatch.endpoint`, `aws.emf.enabled`, `aws.emf.environment`, `aws.emf.service.name` and `aws.emf.service.type` are declared in YAML but not read by the publisher. See [CloudWatch EMF publisher](monitoring.md#cloudwatch-emf-publisher) for how publishing is wired.
+
+## Commodity reference data
+
+|             Property              |   Environment variable   | Default |                           Purpose                            |
+|-----------------------------------|--------------------------|---------|--------------------------------------------------------------|
+| `reference-data.api-url`          | `REFERENCE_DATA_API_URL` | Empty   | Base URL for the commodity reference data API                |
+| `reference-data.commodities-path` | `COMMODITIES_PATH`       | Empty   | Path resolved against the base URL to request commodity data |
+
+[`application.yml`](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/resources/application.yml) declares these settings. The resolved endpoint must use HTTP or HTTPS and must not contain credentials. In `local`, `dev`, `test`, `perf-test` and `ext-test`, a failed remote load can fall back to the bundled commodity data; in other environments, unavailable reference data results in `503`.
 
 ## S3 documents
 
@@ -79,6 +89,8 @@ The default MongoDB property targets the `org.mongodb` parent logger. Logback se
 
 ## Local profile and Compose
 
-`SPRING_PROFILES_ACTIVE=local` loads [`application-local.yml`](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/resources/application-local.yml). It sets `cdp.s3.endpoint` (default `http://localhost:4566`), sets root and application logging to `DEBUG`, configures the MongoDB driver logger, exposes `health,info,metrics,env`, sets health details to `when-authorized`, and disables the custom MongoDB SSL context.
+`SPRING_PROFILES_ACTIVE=local` loads [`application-local.yml`](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/resources/application-local.yml). It sets root and application logging to `DEBUG`, configures the MongoDB driver logger, exposes `health,info,metrics,env` and sets health details to `when-authorized`. It disables the custom MongoDB SSL context and defaults `MONGO_URI` to `mongodb://localhost:27017/?directConnection=true` and `MONGO_READ_PREFERENCE` to `primary`.
 
-[`compose.yml`](https://github.com/DEFRA/trade-imports-fish-be/blob/main/compose.yml) activates the local profile, sets `PORT=8085` and points `MONGO_URI` at `mongodb://mongodb:27017`. It passes `AWS_ENDPOINT_URL` and `AWS_EMF_AGENT_ENDPOINT` as `http://floci:4566` to the application container. The local profile uses `AWS_ENDPOINT_URL` as the S3 endpoint for the inspection PDF route. The Floci start script `compose/floci/start.d/10-setup-resources.sh` creates the `trade-imports-fish-documents` bucket if it is missing. These values do not establish that periodic metric export is running. See [Running locally](architecture.md#running-locally) for commands.
+[`compose.yml`](https://github.com/DEFRA/trade-imports-fish-be/blob/main/compose.yml) activates the local profile for the backend, sets `PORT=8085`, `ENVIRONMENT=local` and `MONGO_URI=mongodb://mongodb:27017/?replicaSet=rs0`, and forwards `REFERENCE_DATA_API_URL` and `COMMODITIES_PATH` (empty by default). Both `AWS_ENDPOINT_URL` and `AWS_EMF_AGENT_ENDPOINT` point to `http://floci:4566` inside Docker.
+
+`CDP_UPLOADER_VERSION` selects the separate uploader image tag (default `latest`). Compose sets `CONSUMER_BUCKETS=trade-imports-fish-documents` independently of `CDP_DOCUMENTS_BUCKET`, `REDIS_HOST=redis` and `MOCK_VIRUS_SCAN_ENABLED=true`. The uploader's `DYNAMODB_ENDPOINT`, `S3_ENDPOINT` and `SQS_ENDPOINT` point to Floci. See [Local uploader resources](architecture.md#local-uploader-resources) for setup.

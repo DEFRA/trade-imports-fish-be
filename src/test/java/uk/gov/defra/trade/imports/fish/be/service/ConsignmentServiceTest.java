@@ -12,7 +12,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -32,6 +31,8 @@ import uk.gov.defra.trade.imports.fish.be.controller.dto.ConsignmentListItem;
 import uk.gov.defra.trade.imports.fish.be.controller.dto.ConsignmentListResponse;
 import uk.gov.defra.trade.imports.fish.be.domain.Arrival;
 import uk.gov.defra.trade.imports.fish.be.domain.Commodity;
+import uk.gov.defra.trade.imports.fish.be.domain.DocumentRef;
+import uk.gov.defra.trade.imports.fish.be.domain.DocumentType;
 import uk.gov.defra.trade.imports.fish.be.domain.InspectionStatus;
 import uk.gov.defra.trade.imports.fish.be.domain.Notification;
 import uk.gov.defra.trade.imports.fish.be.domain.NotificationAggregate;
@@ -39,14 +40,13 @@ import uk.gov.defra.trade.imports.fish.be.domain.NotificationStatus;
 import uk.gov.defra.trade.imports.fish.be.domain.Species;
 import uk.gov.defra.trade.imports.fish.be.domain.TransportMode;
 import uk.gov.defra.trade.imports.fish.be.domain.repository.NotificationRepository;
-import uk.gov.defra.trade.imports.fish.be.exceptions.BadRequestException;
 import uk.gov.defra.trade.imports.fish.be.exceptions.InspectionForbiddenException;
 import uk.gov.defra.trade.imports.fish.be.exceptions.NotFoundException;
 
 @ExtendWith(MockitoExtension.class)
 class ConsignmentServiceTest {
     private static final String REFERENCE = "GBN-FIS-26-AXN04";
-    private static final Set<String> GRIMSBY_PORTS = Set.of("GBGSY", "GRIMSBY");
+    private static final String GRIMSBY = "Grimsby";
 
     @Mock private NotificationRepository repository;
     @Mock private MongoTemplate mongoTemplate;
@@ -64,7 +64,7 @@ class ConsignmentServiceTest {
             .thenReturn(List.of(listedConsignment()));
         when(mongoTemplate.count(any(Query.class), eq(NotificationAggregate.class))).thenReturn(31L);
 
-        var response = service.findAll(GRIMSBY_PORTS, 10, 20);
+        var response = service.findAll(GRIMSBY, 10, 20);
 
         assertThat(response.limit()).isEqualTo(10);
         assertThat(response.offset()).isEqualTo(20);
@@ -74,11 +74,11 @@ class ConsignmentServiceTest {
         assertThat(query.getValue().getQueryObject()).containsEntry("status", NotificationStatus.SUBMITTED);
         Pattern portPattern = (Pattern) query.getValue().getQueryObject()
             .get("notification.arrival.portOfEntry");
-        assertThat(portPattern.matcher("\tGbGsY\u00a0").matches()).isTrue();
+        assertThat(portPattern.matcher("\tGrImSbY\u00a0").matches()).isTrue();
         assertThat(portPattern.matcher("\u2003Grimsby\u202f").matches()).isTrue();
         assertThat(portPattern.matcher("Port of Grimsby").matches()).isFalse();
-        assertThat(portPattern.matcher("GBGSY2").matches()).isFalse();
-        assertThat(portPattern.matcher("GB GSY").matches()).isFalse();
+        assertThat(portPattern.matcher("GBGSY").matches()).isFalse();
+        assertThat(portPattern.matcher("Grim sby").matches()).isFalse();
         assertThat(portPattern.flags()).isEqualTo(Pattern.CASE_INSENSITIVE);
         assertThat(query.getValue().getSkip()).isEqualTo(20);
         assertThat(query.getValue().getLimit()).isEqualTo(10);
@@ -100,7 +100,7 @@ class ConsignmentServiceTest {
         when(mongoTemplate.find(any(Query.class), eq(NotificationAggregate.class))).thenReturn(List.of());
         when(mongoTemplate.count(any(Query.class), eq(NotificationAggregate.class))).thenReturn(4L);
 
-        service.findAll(GRIMSBY_PORTS, 2, 2);
+        service.findAll(GRIMSBY, 2, 2);
 
         ArgumentCaptor<Query> page = ArgumentCaptor.forClass(Query.class);
         ArgumentCaptor<Query> count = ArgumentCaptor.forClass(Query.class);
@@ -119,7 +119,7 @@ class ConsignmentServiceTest {
             .thenReturn(List.of(listedConsignment()));
         when(mongoTemplate.count(any(Query.class), eq(NotificationAggregate.class))).thenReturn(1L);
 
-        var item = service.findAll(GRIMSBY_PORTS, 10, 0).items().getFirst();
+        var item = service.findAll(GRIMSBY, 10, 0).items().getFirst();
 
         assertThat(item.reference()).isEqualTo(REFERENCE);
         assertThat(item.status()).isEqualTo("IN_PROGRESS");
@@ -135,7 +135,7 @@ class ConsignmentServiceTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"GBDVR, UK, United Kingdom", "Dover, NO, Norway", "doVER, Norway, Norway", "gbdvr, ZZ, ZZ"})
+    @CsvSource({"DOVER, UK, United Kingdom", "Dover, NO, Norway", "doVER, Norway, Norway", "dover, ZZ, ZZ"})
     void displaysKnownPortsAndCountriesAndPreservesUnrecognisedCountries(String port, String country, String expected) {
         var stored = new NotificationAggregate();
         stored.setNotification(new Notification(null, new Arrival(port, null, null, null, null), null, country,
@@ -143,7 +143,7 @@ class ConsignmentServiceTest {
         when(repository.findDetailByReferenceAndStatus(REFERENCE, NotificationStatus.SUBMITTED))
             .thenReturn(Optional.of(stored));
 
-        var detail = service.findByReference(Set.of("GBDVR", "DOVER"), REFERENCE);
+        var detail = service.findByReference("Dover", REFERENCE);
 
         assertThat(detail.arrival().portOfEntry()).isEqualTo("Dover");
         assertThat(detail.countryOfExport()).isEqualTo(expected);
@@ -157,7 +157,7 @@ class ConsignmentServiceTest {
             .thenReturn(List.of(sparse));
         when(mongoTemplate.count(any(Query.class), eq(NotificationAggregate.class))).thenReturn(1L);
 
-        assertThat(service.findAll(GRIMSBY_PORTS, 10, 0).items()).containsExactly(
+        assertThat(service.findAll(GRIMSBY, 10, 0).items()).containsExactly(
             new ConsignmentListItem(REFERENCE, null, null, null, null, null, null));
     }
 
@@ -166,15 +166,8 @@ class ConsignmentServiceTest {
         when(mongoTemplate.find(any(Query.class), eq(NotificationAggregate.class))).thenReturn(List.of());
         when(mongoTemplate.count(any(Query.class), eq(NotificationAggregate.class))).thenReturn(0L);
 
-        assertThat(service.findAll(GRIMSBY_PORTS, 10, 0))
+        assertThat(service.findAll(GRIMSBY, 10, 0))
             .isEqualTo(new ConsignmentListResponse(List.of(), 10, 0, 0));
-    }
-
-    @Test
-    void invalidPaginationIsBadRequest() {
-        assertThatThrownBy(() -> service.findAll(GRIMSBY_PORTS, 0, 0)).isInstanceOf(BadRequestException.class);
-        assertThatThrownBy(() -> service.findAll(GRIMSBY_PORTS, -1, 0)).isInstanceOf(BadRequestException.class);
-        assertThatThrownBy(() -> service.findAll(GRIMSBY_PORTS, 10, -1)).isInstanceOf(BadRequestException.class);
     }
 
     @ParameterizedTest
@@ -184,7 +177,7 @@ class ConsignmentServiceTest {
             .thenReturn(List.of(listedConsignment()));
         when(mongoTemplate.count(any(Query.class), eq(NotificationAggregate.class))).thenReturn(46L);
 
-        var response = service.findAll(GRIMSBY_PORTS, requested, 10);
+        var response = service.findAll(GRIMSBY, requested, 10);
 
         assertThat(response.limit()).isEqualTo(expected);
         assertThat(response.offset()).isEqualTo(10);
@@ -195,18 +188,12 @@ class ConsignmentServiceTest {
         assertThat(query.getValue().getSkip()).isEqualTo(10);
     }
 
-    @Test
-    void onlyTheSubmittedConsignmentsAssignedPortCanReadIt() {
+    @ParameterizedTest
+    @CsvSource({"Grimsby, GBGSY", "Dover, GBDVR", "Grimsby, Dover", "Dover, Grimsby"})
+    void rejectsPortCodesAndOtherPortNames(String assignedPort, String storedPort) {
         when(repository.findDetailByReferenceAndStatus(REFERENCE, NotificationStatus.SUBMITTED))
-            .thenReturn(Optional.of(consignmentAt(" gbgsy ", null)));
-
-        assertThat(service.findByReference(GRIMSBY_PORTS, REFERENCE).reference()).isNull();
-        when(repository.findDetailByReferenceAndStatus(REFERENCE, NotificationStatus.SUBMITTED))
-            .thenReturn(Optional.of(consignmentAt(" grimsby ", null)));
-        assertThat(service.findByReference(GRIMSBY_PORTS, REFERENCE).documents()).isNull();
-        when(repository.findDetailByReferenceAndStatus(REFERENCE, NotificationStatus.SUBMITTED))
-            .thenReturn(Optional.of(consignmentAt("GBBRX", null)));
-        assertThatThrownBy(() -> service.findByReference(GRIMSBY_PORTS, REFERENCE))
+            .thenReturn(Optional.of(consignmentAt(storedPort, null)));
+        assertThatThrownBy(() -> service.findByReference(assignedPort, REFERENCE))
             .isInstanceOf(InspectionForbiddenException.class);
     }
 
@@ -215,7 +202,7 @@ class ConsignmentServiceTest {
         when(repository.findDetailByReferenceAndStatus(REFERENCE, NotificationStatus.SUBMITTED))
             .thenReturn(Optional.of(detailedConsignment()));
 
-        var detail = service.findByReference(GRIMSBY_PORTS, REFERENCE);
+        var detail = service.findByReference(GRIMSBY, REFERENCE);
 
         assertThat(detail).isEqualTo(new ConsignmentDetailResponse(REFERENCE, "IN_PROGRESS",
             Instant.parse("2026-06-30T23:55:04.236Z"),
@@ -233,14 +220,14 @@ class ConsignmentServiceTest {
 
     @Test
     void detailOmitsPartiesAndTransportThatAreNotStored() {
-        var stored = consignmentAt("GBGSY", null);
+        var stored = consignmentAt(" grimsby ", null);
         stored.setReference(REFERENCE);
         stored.setStatus(NotificationStatus.SUBMITTED);
         stored.setInspectionStatus(InspectionStatus.IN_PROGRESS);
         when(repository.findDetailByReferenceAndStatus(REFERENCE, NotificationStatus.SUBMITTED))
             .thenReturn(Optional.of(stored));
 
-        assertThat(service.findByReference(GRIMSBY_PORTS, REFERENCE)).isEqualTo(new ConsignmentDetailResponse(
+        assertThat(service.findByReference(GRIMSBY, REFERENCE)).isEqualTo(new ConsignmentDetailResponse(
             REFERENCE, "IN_PROGRESS", null, new ConsignmentListItem.ArrivalTiming("Grimsby", null),
             null, null, null, null, null));
     }
@@ -250,7 +237,7 @@ class ConsignmentServiceTest {
         when(repository.findDetailByReferenceAndStatus(REFERENCE, NotificationStatus.SUBMITTED))
             .thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.findByReference(GRIMSBY_PORTS, REFERENCE))
+        assertThatThrownBy(() -> service.findByReference(GRIMSBY, REFERENCE))
             .isInstanceOf(NotFoundException.class)
             .hasMessage("Consignment not found with reference: " + REFERENCE);
     }
@@ -260,7 +247,7 @@ class ConsignmentServiceTest {
         when(repository.findCertificateByReferenceAndStatus(REFERENCE, NotificationStatus.SUBMITTED))
             .thenReturn(Optional.of(certifiedConsignment(" GrImSbY ")));
 
-        var certificate = service.findCatchCertificate(GRIMSBY_PORTS, REFERENCE, "CC-IS-2026-11021-01");
+        var certificate = service.findCatchCertificate(GRIMSBY, REFERENCE, "CC-IS-2026-11021-01");
 
         assertThat(certificate.reference()).isEqualTo(REFERENCE);
         assertThat(certificate.documentId()).isEqualTo("CC-IS-2026-11021-01");
@@ -289,13 +276,13 @@ class ConsignmentServiceTest {
 
     @Test
     void certificateOmitsPartiesAndSectionsThatAreNotStored() {
-        var stored = consignmentAt("GBGSY", List.of(
-            Map.of("documentId", "doc-1", "documentType", "CATCH_CERTIFICATE")));
+        var stored = consignmentAt(GRIMSBY, List.of(
+            new DocumentRef("doc-1", DocumentType.CATCH_CERTIFICATE, null, null)));
         stored.setReference(REFERENCE);
         when(repository.findCertificateByReferenceAndStatus(REFERENCE, NotificationStatus.SUBMITTED))
             .thenReturn(Optional.of(stored));
 
-        assertThat(service.findCatchCertificate(GRIMSBY_PORTS, REFERENCE, "doc-1"))
+        assertThat(service.findCatchCertificate(GRIMSBY, REFERENCE, "doc-1"))
             .isEqualTo(new CatchCertificateResponse(REFERENCE, "doc-1", "CATCH_CERTIFICATE", null, null,
                 new CatchCertificateResponse.ArrivalPortAndDate("Grimsby", null), null, null, null, null, null, null));
     }
@@ -303,12 +290,12 @@ class ConsignmentServiceTest {
     @Test
     void onlyACatchCertificateIsReturnedFromTheDocumentRoute() {
         when(repository.findCertificateByReferenceAndStatus(REFERENCE, NotificationStatus.SUBMITTED))
-            .thenReturn(Optional.of(certifiedConsignment("GBGSY")));
+            .thenReturn(Optional.of(certifiedConsignment(GRIMSBY)));
 
-        assertThatThrownBy(() -> service.findCatchCertificate(GRIMSBY_PORTS, REFERENCE, "PS-IS-2026-11021-01"))
+        assertThatThrownBy(() -> service.findCatchCertificate(GRIMSBY, REFERENCE, "PS-IS-2026-11021-01"))
             .isInstanceOf(NotFoundException.class)
             .hasMessage("Document not found with id: PS-IS-2026-11021-01");
-        assertThatThrownBy(() -> service.openCatchCertificate(GRIMSBY_PORTS, REFERENCE, "PS-IS-2026-11021-01"))
+        assertThatThrownBy(() -> service.openCatchCertificate(GRIMSBY, REFERENCE, "PS-IS-2026-11021-01"))
             .isInstanceOf(NotFoundException.class);
         verifyNoInteractions(documentContent);
     }
@@ -316,14 +303,13 @@ class ConsignmentServiceTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void selectsTheCertificateWhenAnotherDocumentSharesItsId(boolean statementFirst) {
-        var statement = Map.<String, Object>of("documentId", "shared", "documentType", "PROCESSING_STATEMENT");
-        var certificate = Map.<String, Object>of("documentId", "shared", "documentType", "CATCH_CERTIFICATE",
-            "documentReference", "CC-123");
+        var statement = new DocumentRef("shared", DocumentType.PROCESSING_STATEMENT, null, null);
+        var certificate = new DocumentRef("shared", DocumentType.CATCH_CERTIFICATE, "CC-123", null);
         var documents = statementFirst ? List.of(statement, certificate) : List.of(certificate, statement);
         when(repository.findCertificateByReferenceAndStatus(REFERENCE, NotificationStatus.SUBMITTED))
-            .thenReturn(Optional.of(consignmentAt("GBGSY", documents)));
+            .thenReturn(Optional.of(consignmentAt(GRIMSBY, documents)));
 
-        var result = service.findCatchCertificate(GRIMSBY_PORTS, REFERENCE, "shared");
+        var result = service.findCatchCertificate(GRIMSBY, REFERENCE, "shared");
 
         assertThat(result.documentType()).isEqualTo("CATCH_CERTIFICATE");
         assertThat(result.documentReference()).isEqualTo("CC-123");
@@ -332,13 +318,13 @@ class ConsignmentServiceTest {
     @Test
     void absentDocumentIsNotFound() {
         when(repository.findCertificateByReferenceAndStatus(REFERENCE, NotificationStatus.SUBMITTED))
-            .thenReturn(Optional.of(consignmentAt("GBGSY", List.of(Map.of("documentId", "doc-1")))),
-                Optional.of(consignmentAt("GBGSY", null)));
+            .thenReturn(Optional.of(consignmentAt(GRIMSBY, List.of(new DocumentRef("doc-1", null, null, null)))),
+                Optional.of(consignmentAt(GRIMSBY, null)));
 
-        assertThatThrownBy(() -> service.findCatchCertificate(GRIMSBY_PORTS, REFERENCE, "doc-9"))
+        assertThatThrownBy(() -> service.findCatchCertificate(GRIMSBY, REFERENCE, "doc-9"))
             .isInstanceOf(NotFoundException.class)
             .hasMessage("Document not found with id: doc-9");
-        assertThatThrownBy(() -> service.findCatchCertificate(GRIMSBY_PORTS, REFERENCE, "doc-1"))
+        assertThatThrownBy(() -> service.findCatchCertificate(GRIMSBY, REFERENCE, "doc-1"))
             .isInstanceOf(NotFoundException.class);
     }
 
@@ -347,24 +333,25 @@ class ConsignmentServiceTest {
         when(repository.findCertificateByReferenceAndStatus(REFERENCE, NotificationStatus.SUBMITTED))
             .thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.findCatchCertificate(GRIMSBY_PORTS, REFERENCE, "doc-1"))
+        assertThatThrownBy(() -> service.findCatchCertificate(GRIMSBY, REFERENCE, "doc-1"))
             .isInstanceOf(NotFoundException.class)
             .hasMessage("Consignment not found with reference: " + REFERENCE);
-        assertThatThrownBy(() -> service.openCatchCertificate(GRIMSBY_PORTS, REFERENCE, "doc-1"))
+        assertThatThrownBy(() -> service.openCatchCertificate(GRIMSBY, REFERENCE, "doc-1"))
             .isInstanceOf(NotFoundException.class);
         verifyNoInteractions(documentContent);
     }
 
-    @Test
-    void documentAtAnotherPortIsForbiddenWhetherOrNotItExists() {
+    @ParameterizedTest
+    @ValueSource(strings = {" Dover ", " GBGSY "})
+    void documentOutsideTheAssignedPortIsForbiddenWhetherOrNotItExists(String storedPort) {
         when(repository.findCertificateByReferenceAndStatus(REFERENCE, NotificationStatus.SUBMITTED))
-            .thenReturn(Optional.of(consignmentAt(" GBBRX ", List.of(Map.of("documentId", "doc-1")))));
+            .thenReturn(Optional.of(certifiedConsignment(storedPort)));
 
-        assertThatThrownBy(() -> service.findCatchCertificate(GRIMSBY_PORTS, REFERENCE, "doc-1"))
+        assertThatThrownBy(() -> service.findCatchCertificate(GRIMSBY, REFERENCE, "CC-IS-2026-11021-01"))
             .isInstanceOf(InspectionForbiddenException.class);
-        assertThatThrownBy(() -> service.findCatchCertificate(GRIMSBY_PORTS, REFERENCE, "doc-9"))
+        assertThatThrownBy(() -> service.findCatchCertificate(GRIMSBY, REFERENCE, "doc-9"))
             .isInstanceOf(InspectionForbiddenException.class);
-        assertThatThrownBy(() -> service.openCatchCertificate(GRIMSBY_PORTS, REFERENCE, "doc-9"))
+        assertThatThrownBy(() -> service.openCatchCertificate(GRIMSBY, REFERENCE, "CC-IS-2026-11021-01"))
             .isInstanceOf(InspectionForbiddenException.class);
         verifyNoInteractions(documentContent);
     }
@@ -390,9 +377,9 @@ class ConsignmentServiceTest {
             Map.of("name", "Nordic Catch ehf", "address", Map.of("addressLine1", "Hafnarbakki 2",
                 "townOrCity", "Akureyri", "postcode", "600", "countryCode", "IS")),
             List.of(
-                Map.of("documentId", "CC-IS-2026-11021-01", "documentType", "CATCH_CERTIFICATE",
-                    "documentReference", "ISL 2026 CC 004417", "reviewStatus", "COMPLETE"),
-                Map.of("documentId", "PS-IS-2026-11021-01", "documentType", "PROCESSING_STATEMENT")),
+                new DocumentRef("CC-IS-2026-11021-01", DocumentType.CATCH_CERTIFICATE,
+                    "ISL 2026 CC 004417", "COMPLETE"),
+                new DocumentRef("PS-IS-2026-11021-01", DocumentType.PROCESSING_STATEMENT, null, null)),
             null));
         return stored;
     }
@@ -403,14 +390,14 @@ class ConsignmentServiceTest {
         stored.setStatus(NotificationStatus.SUBMITTED);
         stored.setInspectionStatus(InspectionStatus.IN_PROGRESS);
         stored.setNotification(new Notification(null,
-            new Arrival("GBGSY", null, null, null, Instant.parse("2026-11-30T06:00:00Z")),
+            new Arrival(" GRIMSBY ", null, null, null, Instant.parse("2026-11-30T06:00:00Z")),
             null, "IS", null, null,
             List.of(new Commodity("03024400", "Mackerel, fresh or chilled",
                 List.of(new Species("MAC", "Atlantic mackerel", "Scomber scombrus", 1200.0, 1150.0)),
                 2000.0, 1900.0)),
             Map.of("name", "New England Seafood International Ltd"), null, null, null,
-            List.of(Map.of("documentId", "CC-IS-2026-11021-01", "documentType", "CATCH_CERTIFICATE",
-                "documentReference", "ISL 2026 CC 004417", "reviewStatus", "COMPLETE")),
+            List.of(new DocumentRef("CC-IS-2026-11021-01", DocumentType.CATCH_CERTIFICATE,
+                "ISL 2026 CC 004417", "COMPLETE")),
             null));
         return stored;
     }
@@ -422,7 +409,7 @@ class ConsignmentServiceTest {
         stored.setNotification(new Notification(
             new Notification.Transport(TransportMode.VESSEL, "NORDIC STAR", "9876543", null, null,
                 List.of("MSCU1102101", "MSCU1102102"), null),
-            new Arrival("GBGSY", null, null, null, Instant.parse("2026-11-30T06:00:00Z")),
+            new Arrival(GRIMSBY, null, null, null, Instant.parse("2026-11-30T06:00:00Z")),
             null, listed.countryOfExport(), null, null, listed.commodities(),
             Map.of("name", "New England Seafood International Ltd", "eori", "GB123456789012",
                 "email", "importer@example.test"),
@@ -431,7 +418,7 @@ class ConsignmentServiceTest {
         return stored;
     }
 
-    private static NotificationAggregate consignmentAt(String port, List<Map<String, Object>> documents) {
+    private static NotificationAggregate consignmentAt(String port, List<DocumentRef> documents) {
         var stored = new NotificationAggregate();
         stored.setNotification(new Notification(null, new Arrival(port, null, null, null, null), null, null, null,
             null, null, null, null, null, null, documents, null));

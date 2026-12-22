@@ -32,7 +32,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
@@ -436,14 +435,14 @@ class NotificationIT {
             String suffix = "%02d".formatted(i);
             String reference = "GBN-FIS-26-GSY" + suffix;
             Instant submittedAt = newest.minusSeconds(i == 11 ? 10 : i);
-            fixtures.add(inspectionRecord(prefix + suffix, reference, "SUBMITTED", "GBGSY", submittedAt));
+            fixtures.add(inspectionRecord(prefix + suffix, reference, "SUBMITTED", "GRIMSBY", submittedAt));
             expected.add(reference);
         }
         // Records 10 and 11 tie across the page boundary. The higher ID must come first.
         Collections.swap(expected, 9, 10);
-        fixtures.add(inspectionRecord(prefix + "24", "GBN-FIS-26-DVR24", "SUBMITTED", "GBDVR", newest.minusSeconds(3)));
-        fixtures.add(inspectionRecord(prefix + "25", "GBN-FIS-26-GSY25", "DRAFT", "GBGSY", newest.minusSeconds(8)));
-        fixtures.add(inspectionRecord(prefix + "26", "GBN-FIS-26-GSY26", "DELETED", "GBGSY", newest.minusSeconds(15)));
+        fixtures.add(inspectionRecord(prefix + "24", "GBN-FIS-26-DVR24", "SUBMITTED", "Dover", newest.minusSeconds(3)));
+        fixtures.add(inspectionRecord(prefix + "25", "GBN-FIS-26-GSY25", "DRAFT", "Grimsby", newest.minusSeconds(8)));
+        fixtures.add(inspectionRecord(prefix + "26", "GBN-FIS-26-GSY26", "DELETED", "Grimsby", newest.minusSeconds(15)));
 
         try {
             records.insertMany(fixtures);
@@ -487,7 +486,7 @@ class NotificationIT {
         String fileId = UUID.randomUUID().toString();
         String id = UUID.randomUUID().toString();
         var records = mongoTemplate.getCollection("notifications");
-        var record = inspectionRecord(id, reference, "SUBMITTED", "GBGSY", Instant.now());
+        var record = inspectionRecord(id, reference, "SUBMITTED", " GrImSbY ", Instant.now());
         record.get("notification", Document.class).put("documents", List.of(
             new Document("documentId", fileId).append("documentType", "CATCH_CERTIFICATE")));
         var file = new UploadedFile(fileId, "Catch certificate.pdf", null, FileStatus.COMPLETE, null, null,
@@ -516,8 +515,7 @@ class NotificationIT {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"GBGSY", "Grimsby", " gbGsY\t", " gRimSbY ",
-        "GBGSY\u00a0", "\u00a0Grimsby\u00a0", "\u2003Grimsby\u202f"})
+    @ValueSource(strings = {"Grimsby", " GRIMSBY\t", " gRimSbY ", "\u00a0Grimsby\u00a0", "\u2003Grimsby\u202f"})
     void inspectionRoutesRecogniseTheSameStoredPort(String port) throws Exception {
         var records = mongoTemplate.getCollection("notifications");
         String id = UUID.randomUUID().toString();
@@ -542,7 +540,7 @@ class NotificationIT {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"GB GSY", "Grim\u00a0sby", "Port of Grimsby", "GBGSY2"})
+    @ValueSource(strings = {"GBGSY", " gbGsY\t", "Grim\u00a0sby", "Port of Grimsby", "Dover"})
     void inspectionRoutesRejectNonMatchingPortNamesAndCodes(String port) throws Exception {
         var records = mongoTemplate.getCollection("notifications");
         String id = UUID.randomUUID().toString();
@@ -555,6 +553,9 @@ class NotificationIT {
             mockMvc.perform(get("/consignments/{reference}", ref).header(AUTHORIZATION, GRIMSBY_ID))
                 .andExpect(status().isForbidden());
             mockMvc.perform(get("/consignments/{reference}/documents/doc-1", ref).header(AUTHORIZATION, GRIMSBY_ID))
+                .andExpect(status().isForbidden());
+            mockMvc.perform(get("/consignments/{reference}/documents/doc-1/content", ref)
+                    .header(AUTHORIZATION, GRIMSBY_ID).accept(MediaType.APPLICATION_PDF))
                 .andExpect(status().isForbidden());
         } finally {
             records.deleteOne(new Document("_id", id));
@@ -569,7 +570,7 @@ class NotificationIT {
         Document filter = new Document("_id", id);
         records.insertOne(new Document("_id", id).append("reference", ref).append("status", "DRAFT")
             .append("submittedAt", Date.from(Instant.parse("2026-11-12T14:30:00Z")))
-            .append("notification", new Document("arrival", new Document("portOfEntry", " gbgsy ")
+            .append("notification", new Document("arrival", new Document("portOfEntry", " grimsby ")
                     .append("expectedArrivalDate", "2026-11-30")
                     .append("expectedArrivalAt", Date.from(Instant.parse("2026-11-30T06:00:00Z"))))
                 .append("countryOfExport", "IS")
@@ -600,28 +601,28 @@ class NotificationIT {
                     new Document("documentId", "doc-1").append("documentType", "CATCH_CERTIFICATE")
                         .append("documentReference", "ISL 2026 CC 004417").append("reviewStatus", "COMPLETE"),
                     new Document("documentId", "doc-2").append("documentType", "PROCESSING_STATEMENT")))));
-        Set<String> grimsbyPorts = Set.of("GBGSY", "GRIMSBY");
+        String grimsby = "Grimsby";
         try {
-            assertThatThrownBy(() -> consignments.findByReference(grimsbyPorts, ref))
+            assertThatThrownBy(() -> consignments.findByReference(grimsby, ref))
                 .isInstanceOf(NotFoundException.class);
-            assertThatThrownBy(() -> consignments.findCatchCertificate(grimsbyPorts, ref, "doc-1"))
+            assertThatThrownBy(() -> consignments.findCatchCertificate(grimsby, ref, "doc-1"))
                 .isInstanceOf(NotFoundException.class);
-            assertThat(consignments.findAll(grimsbyPorts, 10, 0).items())
+            assertThat(consignments.findAll(grimsby, 10, 0).items())
                 .noneMatch(item -> ref.equals(item.reference()));
             records.updateOne(filter, new Document("$set", new Document("status", "SUBMITTED")
                 .append("inspectionStatus", "IN_PROGRESS")));
-            var page = consignments.findAll(grimsbyPorts, 10, 0);
+            var page = consignments.findAll(grimsby, 10, 0);
             assertThat(page.total()).isGreaterThanOrEqualTo(1);
             var item = page.items().stream().filter(candidate -> ref.equals(candidate.reference())).findFirst()
                 .orElseThrow();
             assertInspectionListItem(item);
-            var detail = consignments.findByReference(grimsbyPorts, ref);
+            var detail = consignments.findByReference(grimsby, ref);
             assertInspectionDetail(detail, item);
-            var certificate = consignments.findCatchCertificate(grimsbyPorts, ref, "doc-1");
+            var certificate = consignments.findCatchCertificate(grimsby, ref, "doc-1");
             assertInspectionCertificate(certificate, detail);
-            assertThatThrownBy(() -> consignments.findCatchCertificate(grimsbyPorts, ref, "doc-2"))
+            assertThatThrownBy(() -> consignments.findCatchCertificate(grimsby, ref, "doc-2"))
                 .isInstanceOf(NotFoundException.class);
-            assertThatThrownBy(() -> consignments.findCatchCertificate(grimsbyPorts, ref, "doc-9"))
+            assertThatThrownBy(() -> consignments.findCatchCertificate(grimsby, ref, "doc-9"))
                 .isInstanceOf(NotFoundException.class);
 
             String doverId = "b3f1a2d4-5e68-4c1b-9a37-2d8e4f6a1c05";
@@ -960,7 +961,7 @@ class NotificationIT {
         var stored = mongoTemplate.getCollection("notifications").find(new org.bson.Document("_id", id)).first();
         assertThat(stored).isNotNull();
         assertThat(stored.get("createdAt")).isInstanceOf(Date.class);
-        assertThat(stored.get("updatedAt")).isEqualTo(stored.get("createdAt"));
+        assertThat(stored).containsEntry("updatedAt", stored.get("createdAt"));
         assertThat(stored.get("notification", org.bson.Document.class)
             .get("transport", org.bson.Document.class)).containsEntry("mode", "AIR_FREIGHT");
         assertThat(stored.get("creationRequest", org.bson.Document.class))

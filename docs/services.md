@@ -8,7 +8,7 @@
 
 The [inspection list](inspection-api.md#list-response) uses the `inspection_submitted_port` compound index. It starts with `status`, then `submittedAt` and `_id` in descending order so MongoDB can read submitted records in page order. The final key, `notification.arrival.portOfEntry`, lets MongoDB check the port from the index. The exact count can still examine all submitted index entries because the port comparison ignores case and surrounding whitespace.
 
-`createdAt` is set from the application clock in UTC at millisecond precision, and `updatedAt` starts at the same instant. Notification content is stored in the nested `notification` field, using the same paths as the API JSON.
+`createdAt` is set from the application clock in UTC at millisecond precision, and `updatedAt` starts at the same instant. Both are BSON dates. [`Notification`](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/java/uk/gov/defra/trade/imports/fish/be/domain/Notification.java) holds the nested `notification` content. Arrival date and time are local strings; the derived `expectedArrivalAt` is a BSON date. Notification content is stored in the nested `notification` field, using the same paths as the API JSON.
 
 The document also stores a private `creationRequest` containing the organisation ID and nested notification content accepted at creation (currently the transport mode). It is stored outside `notification`, is not serialized to JSON and is not changed by updates. [ADR 0002](adr/0002-idempotent-creation-replay.md) records this decision.
 
@@ -22,7 +22,7 @@ The service looks up the key before inserting. On a new draft it allocates a `GB
 
 On a duplicate key during insert, the service looks up the notification ID again so concurrent requests using the same key are resolved against the winning insert. If there is no matching ID and the generated reference is already taken, it tries another reference, with at most five insert attempts in total. Other duplicate-key failures propagate; exhausting reference attempts raises an internal error.
 
-For a replay, the service checks that the stored status is `DRAFT` and that the request's organisation, immutable `createdBy` and transport mode match the first save; otherwise it returns a conflict. It reconstructs the original response, with the original transport mode and both timestamps set to `createdAt`. It does not change the stored document. A stored draft without `creationRequest` raises an internal error.
+For a [creation replay](api.md#create-or-replay-a-draft), the service checks the draft status, stored organisation, immutable `createdBy` and `creationRequest`. It reconstructs the original response without writing to MongoDB. A stored draft without `creationRequest` raises an internal error.
 
 ## Atomic updates
 
@@ -38,6 +38,21 @@ The update matches `_id`, `organisationId` and `DRAFT` in a single `findAndModif
 Every update also sets `updatedAt` to MongoDB's current date and returns the updated document. If no document matches, a primary lookup distinguishes a missing notification from an organisation or status conflict.
 
 The [notification integration tests](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/test/java/uk/gov/defra/trade/imports/fish/be/integration/NotificationIT.java) cover concurrent first saves, replay after update, partial updates and the persisted fields.
+
+## Document persistence
+
+[`DocumentService`](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/java/uk/gov/defra/trade/imports/fish/be/service/DocumentService.java) uses two collections alongside `notifications`. Both document repositories use primary reads.
+
+|                                                                            Collection                                                                             |                                                                                                            Key and lifetime                                                                                                            |
+|-------------------------------------------------------------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [`document_upload_sessions`](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/java/uk/gov/defra/trade/imports/fish/be/domain/UploadSession.java) | The string `_id` is the upload ID. The record links to the notification UUID. A TTL index on `created` expires registrations after 24 hours. The service also checks the deadline before first save, independently of MongoDB cleanup. |
+| [`document_sets`](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/java/uk/gov/defra/trade/imports/fish/be/domain/DocumentSet.java)              | MongoDB ObjectId `_id`, unique `uploadId` and indexed `notificationReferenceNumber`. Stores the final status and ordered file metadata without a TTL.                                                                                  |
+
+Creating a set and attaching its files run in one MongoDB transaction. Marking a file deleted and detaching it also run in one transaction. Both operations use snapshot reads, primary read preference and majority writes. A standalone MongoDB server cannot perform these transactions; [local Compose](architecture.md#running-locally) configures a replica set.
+
+The append matches the owned draft and excludes IDs already present in `notification.documents`. It concatenates references to the existing array, treating a missing or null array as empty. Concurrent saves with distinct IDs can both append without replacing each other's changes. A duplicate attachment prevents the new set from committing. The service exposes transient MongoDB errors to the driver's transaction retry mechanism.
+
+For [document-set retries](document-api.md#retry-after-an-uncertain-result) and reads, the saved set links to the notification by reference number, not through the temporary registration.
 
 ## Submission
 

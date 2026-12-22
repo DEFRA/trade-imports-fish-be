@@ -15,9 +15,9 @@ import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
-import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -31,7 +31,6 @@ import uk.gov.defra.trade.imports.fish.be.controller.dto.CatchCertificateRespons
 import uk.gov.defra.trade.imports.fish.be.controller.dto.ConsignmentDetailResponse;
 import uk.gov.defra.trade.imports.fish.be.controller.dto.ConsignmentListItem;
 import uk.gov.defra.trade.imports.fish.be.controller.dto.ConsignmentListResponse;
-import uk.gov.defra.trade.imports.fish.be.exceptions.BadRequestException;
 import uk.gov.defra.trade.imports.fish.be.exceptions.InspectionForbiddenException;
 import uk.gov.defra.trade.imports.fish.be.exceptions.NotFoundException;
 import uk.gov.defra.trade.imports.fish.be.service.ConsignmentService;
@@ -45,7 +44,7 @@ class InspectionControllerTest {
     private static final String CONTENT_PATH = "/consignments/{ref}/documents/{id}/content";
     private static final String GRIMSBY_ID = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
     private static final String DOVER_ID = "b3f1a2d4-5e68-4c1b-9a37-2d8e4f6a1c05";
-    private static final Set<String> GRIMSBY_PORTS = Set.of("GBGSY", "GRIMSBY");
+    private static final String GRIMSBY = "Grimsby";
 
     @Autowired private MockMvc mvc;
     @MockitoBean private ConsignmentService service;
@@ -76,9 +75,9 @@ class InspectionControllerTest {
     }
 
     @Test
-    void grimsbyRoutesPassBothResolvedPortValuesToTheService() throws Exception {
-        when(service.findAll(GRIMSBY_PORTS, 10, 0)).thenReturn(listResponse());
-        when(service.findByReference(GRIMSBY_PORTS, REFERENCE)).thenReturn(detailResponse());
+    void grimsbyRoutesPassTheAssignedPortNameToTheService() throws Exception {
+        when(service.findAll(GRIMSBY, 10, 0)).thenReturn(listResponse());
+        when(service.findByReference(GRIMSBY, REFERENCE)).thenReturn(detailResponse());
 
         mvc.perform(get("/consignments").header(AUTHORIZATION, GRIMSBY_ID))
             .andExpect(status().isOk())
@@ -128,12 +127,12 @@ class InspectionControllerTest {
             .andExpect(jsonPath("$.submittedAt").doesNotExist())
             .andExpect(jsonPath("$.id").doesNotExist())
             .andExpect(jsonPath("$.message").doesNotExist());
-        verify(service).findByReference(GRIMSBY_PORTS, REFERENCE);
+        verify(service).findByReference(GRIMSBY, REFERENCE);
     }
 
     @Test
     void emptyPageIsOkWithEmptyItemsAndTotal() throws Exception {
-        when(service.findAll(GRIMSBY_PORTS, 10, 0)).thenReturn(new ConsignmentListResponse(List.of(), 10, 0, 0));
+        when(service.findAll(GRIMSBY, 10, 0)).thenReturn(new ConsignmentListResponse(List.of(), 10, 0, 0));
 
         mvc.perform(get("/consignments").header(AUTHORIZATION, GRIMSBY_ID))
             .andExpect(status().isOk())
@@ -142,19 +141,19 @@ class InspectionControllerTest {
     }
 
     @Test
-    void resolvesDoverIdToBothPortValuesRegardlessOfQueryParameters() throws Exception {
-        Set<String> doverPorts = Set.of("GBDVR", "DOVER");
-        when(service.findAll(doverPorts, 10, 0)).thenReturn(new ConsignmentListResponse(List.of(), 10, 0, 0));
+    void queryParametersCannotOverrideTheOrganisationsPort() throws Exception {
+        when(service.findAll("Dover", 10, 0)).thenReturn(new ConsignmentListResponse(List.of(), 10, 0, 0));
 
-        mvc.perform(get("/consignments").header(AUTHORIZATION, DOVER_ID).param("ports", "GRIMSBY"))
+        mvc.perform(get("/consignments").header(AUTHORIZATION, DOVER_ID)
+                .param("port", GRIMSBY).param("ports", GRIMSBY))
             .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0));
 
-        verify(service).findAll(doverPorts, 10, 0);
+        verify(service).findAll("Dover", 10, 0);
     }
 
     @Test
     void documentRouteReturnsTheCertificatePayloadWithoutInternalFields() throws Exception {
-        when(service.findCatchCertificate(GRIMSBY_PORTS, REFERENCE, "doc-1")).thenReturn(certificateResponse());
+        when(service.findCatchCertificate(GRIMSBY, REFERENCE, "doc-1")).thenReturn(certificateResponse());
 
         mvc.perform(get("/consignments/{ref}/documents/{id}", REFERENCE, "doc-1")
                 .header(AUTHORIZATION, GRIMSBY_ID))
@@ -180,7 +179,7 @@ class InspectionControllerTest {
             .andExpect(jsonPath("$.declaration").doesNotExist())
             .andExpect(jsonPath("$.catchArea").doesNotExist())
             .andExpect(jsonPath("$.flagState").doesNotExist());
-        verify(service).findCatchCertificate(GRIMSBY_PORTS, REFERENCE, "doc-1");
+        verify(service).findCatchCertificate(GRIMSBY, REFERENCE, "doc-1");
     }
 
     private static CatchCertificateResponse certificateResponse() {
@@ -204,7 +203,7 @@ class InspectionControllerTest {
     @Test
     void contentResponseEncodesTheOriginalFilenameWithoutPathOrHeaderCharacters() throws Exception {
         var bytes = "%PDF-1.7\n%%EOF".getBytes(StandardCharsets.US_ASCII);
-        when(service.openCatchCertificate(GRIMSBY_PORTS, REFERENCE, "doc-1")).thenReturn(
+        when(service.openCatchCertificate(GRIMSBY, REFERENCE, "doc-1")).thenReturn(
             new PdfContent("C:\\uploads\\caf\u00e9\r\n.pdf", null, new ByteArrayInputStream(bytes)));
 
         mvc.perform(get(CONTENT_PATH, REFERENCE, "doc-1").header(AUTHORIZATION, GRIMSBY_ID)
@@ -217,7 +216,7 @@ class InspectionControllerTest {
 
     @Test
     void contentErrorsAreNotReturnedAsPdfs() throws Exception {
-        when(service.openCatchCertificate(GRIMSBY_PORTS, REFERENCE, "doc-1"))
+        when(service.openCatchCertificate(GRIMSBY, REFERENCE, "doc-1"))
             .thenThrow(new NotFoundException("Document not found"))
             .thenThrow(new InspectionForbiddenException())
             .thenThrow(new IllegalStateException("Storage error"));
@@ -269,13 +268,21 @@ class InspectionControllerTest {
         verifyNoInteractions(service);
     }
 
+    @ParameterizedTest
+    @CsvSource({"limit, 0, limit must be 1 or greater", "limit, -1, limit must be 1 or greater",
+        "offset, -1, offset must be zero or greater"})
+    void rejectsInvalidPaginationBeforeCallingTheService(String parameter, String value, String detail) throws Exception {
+        mvc.perform(get("/consignments").header(AUTHORIZATION, GRIMSBY_ID).param(parameter, value))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.detail").value(detail));
+        verifyNoInteractions(service);
+    }
+
     @Test
-    void preservesPaginationAndResourceErrors() throws Exception {
-        when(service.findAll(GRIMSBY_PORTS, 0, 0)).thenThrow(new BadRequestException("Invalid limit"));
-        when(service.findByReference(GRIMSBY_PORTS, REFERENCE))
+    void preservesResourceErrors() throws Exception {
+        when(service.findByReference(GRIMSBY, REFERENCE))
             .thenThrow(new NotFoundException("Consignment not found"))
             .thenThrow(new InspectionForbiddenException());
-        mvc.perform(get("/consignments?limit=0").header(AUTHORIZATION, GRIMSBY_ID)).andExpect(status().isBadRequest());
         mvc.perform(get("/consignments/{ref}", REFERENCE).header(AUTHORIZATION, GRIMSBY_ID))
             .andExpect(status().isNotFound());
         mvc.perform(get("/consignments/{ref}", REFERENCE).header(AUTHORIZATION, GRIMSBY_ID))
@@ -284,7 +291,7 @@ class InspectionControllerTest {
 
     @Test
     void preservesDocumentErrors() throws Exception {
-        when(service.findCatchCertificate(GRIMSBY_PORTS, REFERENCE, "doc-1"))
+        when(service.findCatchCertificate(GRIMSBY, REFERENCE, "doc-1"))
             .thenThrow(new NotFoundException("Document not found"))
             .thenThrow(new InspectionForbiddenException());
         mvc.perform(get("/consignments/{ref}/documents/{id}", REFERENCE, "doc-1").header(AUTHORIZATION, GRIMSBY_ID))
