@@ -211,7 +211,7 @@ class DocumentIT extends IntegrationBase {
             .doesNotContainKey("organisationId");
         assertThat(stored.getObjectId("_id")).isNotNull();
         assertThat(stored.getDate("createdAt")).isBetween(Date.from(before), new Date());
-        mockMvc.perform(get("/notifications/{id}", notificationId))
+        getNotification(notificationId)
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.notification.documents.length()").value(1))
             .andExpect(jsonPath("$.notification.documents[0].documentId").value(COMPLETE_FILE_ID))
@@ -236,7 +236,7 @@ class DocumentIT extends IntegrationBase {
             .andExpect(status().isCreated())
             .andExpect(content().string(""));
 
-        mockMvc.perform(get("/notifications/{id}", notificationId))
+        getNotification(notificationId)
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.notification.documents.length()").value(1))
             .andExpect(jsonPath("$.notification.documents[0].documentId").value(SECOND_FILE_ID));
@@ -250,7 +250,7 @@ class DocumentIT extends IntegrationBase {
         String uploadId = UUID.randomUUID().toString();
         create(notificationId);
         registerUpload(notificationId, uploadId, 201);
-        var before = mockMvc.perform(get("/notifications/{id}", notificationId))
+        var before = getNotification(notificationId)
             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         var savedAt = Instant.now().truncatedTo(ChronoUnit.MILLIS);
         timeSource = () -> savedAt;
@@ -263,7 +263,7 @@ class DocumentIT extends IntegrationBase {
         removeFile(uploadId, COMPLETE_FILE_ID, "represented-importer").andExpect(status().isNoContent());
 
         assertThat(deletedAt(uploadId, COMPLETE_FILE_ID)).isEqualTo(Date.from(savedAt));
-        mockMvc.perform(get("/notifications/{id}", notificationId))
+        getNotification(notificationId)
             .andExpect(status().isOk()).andExpect(content().json(before));
     }
 
@@ -381,7 +381,7 @@ class DocumentIT extends IntegrationBase {
         postDocumentSet(uploadId, documentSetBody(COMPLETE_FILE, REJECTED_FILE,
             COMPLETE_FILE.replace(COMPLETE_FILE_ID, SECOND_FILE_ID))).andExpect(status().isCreated());
 
-        mockMvc.perform(get("/notifications/{id}", notificationId))
+        getNotification(notificationId)
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.notification.documents.length()").value(3))
             .andExpect(jsonPath("$.notification.documents[0]").value(existing))
@@ -481,7 +481,7 @@ class DocumentIT extends IntegrationBase {
         String uploadId = UUID.randomUUID().toString();
         create(notificationId);
         create(otherId);
-        var otherBefore = mockMvc.perform(get("/notifications/{id}", otherId))
+        var otherBefore = getNotification(otherId)
             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         registerUpload(notificationId, uploadId, 201);
         postDocumentSet(uploadId, COMPLETE_SET).andExpect(status().isCreated());
@@ -492,7 +492,7 @@ class DocumentIT extends IntegrationBase {
         registerUpload(otherId, uploadId, 409);
         assertThat(sessions.countDocuments(byUploadId)).isZero();
         postDocumentSet(uploadId, COMPLETE_SET).andExpect(status().isOk());
-        mockMvc.perform(get("/notifications/{id}", otherId))
+        getNotification(otherId)
             .andExpect(status().isOk()).andExpect(content().json(otherBefore, JsonCompareMode.STRICT));
     }
 
@@ -646,7 +646,7 @@ class DocumentIT extends IntegrationBase {
             assertThat(stored.get("notification", Document.class)).containsEntry("documents", null);
         } else {
             assertThat(appendAttempts.get()).isGreaterThan(1);
-            mockMvc.perform(get("/notifications/{id}", notificationId))
+            getNotification(notificationId)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.notification.transport.mode").value("ROAD_VEHICLE"))
                 .andExpect(jsonPath("$.notification.documents.length()").value(1))
@@ -880,7 +880,7 @@ class DocumentIT extends IntegrationBase {
             .andExpect(status().isNoContent())
             .andExpect(content().string(""));
 
-        mockMvc.perform(get("/notifications/{id}", notificationId))
+        getNotification(notificationId)
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.notification.documents.length()").value(1))
             .andExpect(jsonPath("$.notification.documents[0].documentId").value(SECOND_FILE_ID));
@@ -1031,6 +1031,11 @@ class DocumentIT extends IntegrationBase {
                  "declaration":{"optionVersion":"v1",
                    "statements":[{"code":"IMPORT_NOTIFICATION_DECLARATION","accepted":true}]}}
                 """.formatted(concurrencyToken)));
+    }
+
+    private ResultActions getNotification(String notificationId) throws Exception {
+        return mockMvc.perform(get("/notifications/{id}", notificationId)
+            .header("X-Organisation-Id", "represented-importer"));
     }
 
     private ResultActions getDocuments(String notificationId, String organisationId) throws Exception {

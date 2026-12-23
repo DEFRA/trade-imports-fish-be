@@ -23,6 +23,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Date;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
@@ -153,6 +154,8 @@ class NotificationIT {
             .andExpect(jsonPath("$.concurrencyToken").value(3))
             .andExpect(jsonPath("$.status").value("SUBMITTED"))
             .andExpect(jsonPath("$.reference").value(draft.path("reference").asText()))
+            .andExpect(jsonPath("$.notification.importer.name").value("North Quay Seafood Ltd"))
+            .andExpect(jsonPath("$.notification.importer.email").value("north-quay-seafood@example.com"))
             .andExpect(jsonPath("$.notification.declaration.acceptedByUserId").value("test-signer"))
             .andExpect(jsonPath("$.notification.declaration.optionVersion").value("v1"))
             .andExpect(jsonPath("$.notification.declaration.statements.length()").value(1))
@@ -165,21 +168,54 @@ class NotificationIT {
         var saved = new ObjectMapper().readTree(submitted);
         assertThat(readNotification(id)).isEqualTo(saved);
         var savedAnswers = (ObjectNode) saved.path("notification");
-        savedAnswers.remove("declaration");
+        savedAnswers.remove(List.of("declaration", "importer"));
         assertThat(savedAnswers).isEqualTo(draft.path("notification"));
     }
 
     @Test
-    void submitsAnAgencyDraftWithTheAgentWhoActuallyAcceptedTheDeclaration() throws Exception {
-        String firstSave = """
+    void rejectsConflictingOrIncompleteAgentContactWithoutChangingTheDraft() throws Exception {
+        String id = createCompleteDraft("FR", "harbourgate", agencyDraftBody());
+        var draft = readNotification(id, "harbourgate");
+        int version = draft.path("concurrencyToken").intValue();
+        var body = agentSubmissionBody(version).put("organisationId", "harbourgate");
+        body.putObject("importer").put("name", "North Quay Seafood Ltd");
+
+        mockMvc.perform(submit(id, version).content(body.toString())).andExpect(status().isBadRequest());
+        assertThat(readNotification(id, "harbourgate")).isEqualTo(draft);
+
+        body.remove(List.of("importer", "agentName"));
+        mockMvc.perform(submit(id, version).content(body.toString())).andExpect(status().isBadRequest());
+        assertThat(readNotification(id, "harbourgate")).isEqualTo(draft);
+    }
+
+    @Test
+    void submitsAnAgencyDraftWithoutAnEmailAddress() throws Exception {
+        String id = createCompleteDraft("FR", "harbourgate", agencyDraftBody());
+        var body = agentSubmissionBody(2).put("organisationId", "harbourgate");
+        body.remove("agentEmail");
+
+        mockMvc.perform(submit(id, 2).content(body.toString()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("SUBMITTED"))
+            .andExpect(jsonPath("$.notification.agent.name").value("Harbourgate Customs Services Ltd"))
+            .andExpect(jsonPath("$.notification.agent.email").doesNotExist());
+    }
+
+    private String agencyDraftBody() {
+        return """
             {
               "organisationId":"harbourgate",
               "createdBy":{"userId":"priya","actingAs":"AGENT"},
               "notification":{"transport":{"mode":"AIR_FREIGHT"}}
             }
             """;
+    }
+
+    @Test
+    void submitsAnAgencyDraftWithTheAgentWhoActuallyAcceptedTheDeclaration() throws Exception {
+        String firstSave = agencyDraftBody();
         String id = createCompleteDraft("FR", "harbourgate", firstSave);
-        var draft = readNotification(id);
+        var draft = readNotification(id, "harbourgate");
         assertThat(draft.path("createdBy").path("userId").asText()).isEqualTo("priya");
         assertThat(draft.path("createdBy").path("actingAs").asText()).isEqualTo("AGENT");
         assertThat(draft.path("notification").has("declaration")).isFalse();
@@ -193,15 +229,19 @@ class NotificationIT {
             .andExpect(status().isConflict());
 
         int version = draft.path("concurrencyToken").intValue();
-        var body = (ObjectNode) new ObjectMapper().readTree(submissionBody(version));
+        var body = agentSubmissionBody(version);
         body.put("organisationId", "another-agency");
         body.put("agentName", "Another agency");
         mockMvc.perform(submit(id, version).content(body.toString())).andExpect(status().isConflict());
-        assertThat(readNotification(id)).isEqualTo(draft);
+        assertThat(readNotification(id, "harbourgate")).isEqualTo(draft);
 
         body.put("organisationId", "harbourgate")
             .put("acceptedByUserId", "sam")
             .put("agentName", "Harbourgate Customs Services Ltd");
+        var invalidEmail = body.deepCopy().put("agentEmail", "not-an-email-address");
+        mockMvc.perform(submit(id, version).content(invalidEmail.toString())).andExpect(status().isBadRequest());
+        assertThat(readNotification(id, "harbourgate")).isEqualTo(draft);
+
         String submitted = mockMvc.perform(submit(id, version).content(body.toString()))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("SUBMITTED"))
@@ -211,16 +251,103 @@ class NotificationIT {
             .andExpect(jsonPath("$.createdBy.userId").value("priya"))
             .andExpect(jsonPath("$.createdBy.actingAs").value("AGENT"))
             .andExpect(jsonPath("$.notification.agent.name").value("Harbourgate Customs Services Ltd"))
+            .andExpect(jsonPath("$.notification.agent.email").value("harbourgate-customs-services@example.com"))
+            .andExpect(jsonPath("$.notification.importer").doesNotExist())
             .andExpect(jsonPath("$.notification.responsibleParty").value("AGENT"))
             .andExpect(jsonPath("$.notification.declaration.acceptedByUserId").value("sam"))
             .andReturn().getResponse().getContentAsString();
 
         assertSubmitted(submitted);
         var saved = new ObjectMapper().readTree(submitted);
-        assertThat(readNotification(id)).isEqualTo(saved);
+        assertThat(readNotification(id, "harbourgate")).isEqualTo(saved);
         var retried = mockMvc.perform(submit(id, version).content(body.toString())).andExpect(status().isOk())
             .andReturn().getResponse().getContentAsString();
         assertThat(new ObjectMapper().readTree(retried)).isEqualTo(saved);
+        body.put("agentEmail", "new-contact@example.com");
+        mockMvc.perform(submit(id, version).content(body.toString())).andExpect(status().isConflict());
+    }
+
+    @Test
+    void submittedReceiptRetainsTheDocumentAttachedToTheDraft() throws Exception {
+        String id = createCompleteDraft();
+        String uploadId = UUID.randomUUID().toString();
+        String fileId = UUID.randomUUID().toString();
+        mockMvc.perform(post("/notifications/{id}/document-uploads", id)
+                .contentType(MediaType.APPLICATION_JSON).content("""
+                    {"organisationId":"represented-importer","uploadId":"%s"}
+                    """.formatted(uploadId)))
+            .andExpect(status().isCreated());
+        mockMvc.perform(post("/document-uploads/{uploadId}/document-sets", uploadId)
+                .contentType(MediaType.APPLICATION_JSON).content("""
+                    {"organisationId":"represented-importer","uploadStatus":"ready","files":[
+                      {"fileId":"%s","filename":"cert.pdf","fileStatus":"complete",
+                       "s3Bucket":"uploads","s3Key":"scanned/file"}]}
+                    """.formatted(fileId)))
+            .andExpect(status().isCreated());
+
+        int version = readNotification(id).path("concurrencyToken").intValue();
+        mockMvc.perform(submit(id, version)).andExpect(status().isOk());
+        mockMvc.perform(ownedRead(id).param("status", "SUBMITTED"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.notification.documents[0].documentId").value(fileId));
+    }
+
+    @Test
+    void onlyTheOwningOrganisationCanReadASubmittedReceipt() throws Exception {
+        String id = createCompleteDraft();
+        var owner = get("/notifications/{id}", id).header("X-Organisation-Id", "represented-importer")
+            .param("status", "SUBMITTED");
+        mockMvc.perform(owner).andExpect(status().isNotFound());
+        var submitted = mockMvc.perform(submit(id, 2)).andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        var receipt = mockMvc.perform(owner).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        var mapper = new ObjectMapper();
+        assertThat(mapper.readTree(receipt)).isEqualTo(mapper.readTree(submitted));
+        mockMvc.perform(get("/notifications/{id}", id).header("X-Organisation-Id", "another-importer")
+                .param("status", "SUBMITTED"))
+            .andExpect(status().isNotFound()).andExpect(jsonPath("$.notification").doesNotExist());
+        mockMvc.perform(get("/notifications/{id}", id).header("X-Organisation-Id", "another-importer"))
+            .andExpect(status().isNotFound());
+        mockMvc.perform(get("/notifications/{id}", id).param("status", "SUBMITTED")).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void replaysAnImporterSubmissionWithoutContactDetails() throws Exception {
+        String id = createCompleteDraft();
+        var mapper = new ObjectMapper();
+        var body = (ObjectNode) mapper.readTree(submissionBody(2));
+        body.remove("importer");
+
+        String submitted = mockMvc.perform(submit(id, 2).content(body.toString()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("SUBMITTED"))
+            .andExpect(jsonPath("$.notification.importer").doesNotExist())
+            .andReturn().getResponse().getContentAsString();
+        String replayed = mockMvc.perform(submit(id, 2).content(body.toString()))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(mapper.readTree(replayed)).isEqualTo(mapper.readTree(submitted));
+    }
+
+    @Test
+    void submitsAndReplaysWithoutTheOrganisationsConfirmationEmail() throws Exception {
+        String id = createCompleteDraft();
+        var draft = readNotification(id);
+        var mapper = new ObjectMapper();
+        var body = (ObjectNode) mapper.readTree(submissionBody(2));
+        body.withObject("/importer").put("email", "not-an-email-address");
+        mockMvc.perform(submit(id, 2).content(body.toString())).andExpect(status().isBadRequest());
+        assertThat(readNotification(id)).isEqualTo(draft);
+
+        body.withObject("/importer").remove("email");
+        String submitted = mockMvc.perform(submit(id, 2).content(body.toString()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("SUBMITTED"))
+            .andExpect(jsonPath("$.notification.importer.name").value("North Quay Seafood Ltd"))
+            .andExpect(jsonPath("$.notification.importer.email").doesNotExist())
+            .andReturn().getResponse().getContentAsString();
+        String replay = mockMvc.perform(submit(id, 2).content(body.toString()))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(mapper.readTree(replay)).isEqualTo(mapper.readTree(submitted));
     }
 
     @Test
@@ -233,6 +360,9 @@ class NotificationIT {
         String replayed = mockMvc.perform(submit(id, version)).andExpect(status().isOk())
             .andReturn().getResponse().getContentAsString();
         mockMvc.perform(submit(id, version).content(submissionBody(version).replace("test-signer", "other-signer")))
+            .andExpect(status().isConflict());
+        mockMvc.perform(submit(id, version).content(submissionBody(version)
+                .replace("north-quay-seafood@example.com", "new-contact@example.com")))
             .andExpect(status().isConflict());
         mockMvc.perform(patch("/notifications/{id}", id).contentType(MediaType.APPLICATION_JSON)
                 .content(body("ROAD_VEHICLE")))
@@ -307,8 +437,7 @@ class NotificationIT {
                 }
                 """)).andExpect(status().isCreated());
         var draft = readNotification(id);
-        var body = (ObjectNode) new ObjectMapper().readTree(submissionBody(0));
-        body.put("agentName", "Harbourgate Customs Services Ltd");
+        var body = agentSubmissionBody(0);
 
         mockMvc.perform(submit(id, 0).content(body.toString()))
             .andExpect(status().isUnprocessableEntity())
@@ -323,8 +452,7 @@ class NotificationIT {
         String id = createCompleteDraft();
         var draft = readNotification(id);
         int version = draft.path("concurrencyToken").intValue();
-        var body = (ObjectNode) new ObjectMapper().readTree(submissionBody(version));
-        body.put("agentName", "Harbourgate Customs Services Ltd");
+        var body = agentSubmissionBody(version);
 
         mockMvc.perform(submit(id, version).content(body.toString())).andExpect(status().isConflict());
         assertThat(readNotification(id)).isEqualTo(draft);
@@ -394,7 +522,7 @@ class NotificationIT {
             .andReturn().getResponse().getContentAsString();
         assertAggregate(patched);
 
-        String read = mockMvc.perform(get("/notifications/{id}", id)).andExpect(status().isOk())
+        String read = mockMvc.perform(ownedRead(id)).andExpect(status().isOk())
             .andReturn().getResponse().getContentAsString();
         var mapper = new ObjectMapper();
         assertThat(mapper.readTree(read)).isEqualTo(mapper.readTree(patched));
@@ -427,7 +555,7 @@ class NotificationIT {
             .andReturn().getResponse().getContentAsString();
         assertAggregate(patched);
 
-        String read = mockMvc.perform(get("/notifications/{id}", id)).andExpect(status().isOk())
+        String read = mockMvc.perform(ownedRead(id)).andExpect(status().isOk())
             .andReturn().getResponse().getContentAsString();
         assertThat(new ObjectMapper().readTree(read)).isEqualTo(new ObjectMapper().readTree(patched));
 
@@ -461,7 +589,7 @@ class NotificationIT {
             .andReturn().getResponse().getContentAsString();
         assertAggregate(patched);
 
-        String read = mockMvc.perform(get("/notifications/{id}", id)).andExpect(status().isOk())
+        String read = mockMvc.perform(ownedRead(id)).andExpect(status().isOk())
             .andExpect(jsonPath("$.notification.ched").doesNotExist())
             .andReturn().getResponse().getContentAsString();
         assertThat(new ObjectMapper().readTree(read)).isEqualTo(new ObjectMapper().readTree(patched));
@@ -495,7 +623,7 @@ class NotificationIT {
             .andReturn().getResponse().getContentAsString();
         assertAggregate(patched);
 
-        String read = mockMvc.perform(get("/notifications/{id}", id)).andExpect(status().isOk())
+        String read = mockMvc.perform(ownedRead(id)).andExpect(status().isOk())
             .andReturn().getResponse().getContentAsString();
         assertAggregate(read);
 
@@ -529,7 +657,7 @@ class NotificationIT {
                 .content(commoditiesPatch(submitted)))
             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
 
-        String read = mockMvc.perform(get("/notifications/{id}", id)).andExpect(status().isOk())
+        String read = mockMvc.perform(ownedRead(id)).andExpect(status().isOk())
             .andReturn().getResponse().getContentAsString();
         var mapper = new ObjectMapper();
         var saved = mapper.readTree(read);
@@ -563,7 +691,7 @@ class NotificationIT {
                       "transport":{"mode":"AIR_FREIGHT"},"commodities":%s}}
                     """.formatted(commodities)))
             .andReturn().getResponse();
-        String read = mockMvc.perform(get("/notifications/{id}", id)).andExpect(status().isOk())
+        String read = mockMvc.perform(ownedRead(id)).andExpect(status().isOk())
             .andReturn().getResponse().getContentAsString();
         var mapper = new ObjectMapper();
         var errors = mapper.readTree(rejected.getContentAsString()).path("errors");
@@ -626,7 +754,7 @@ class NotificationIT {
     void canonicalCreationRetainsOriginalRequestAndBsonMappingOnReload() throws Exception {
         String id = UUID.randomUUID().toString();
         String originalRequest = body("AIR_FREIGHT");
-        mockMvc.perform(get("/notifications/{id}", id)).andExpect(status().isNotFound());
+        mockMvc.perform(ownedRead(id)).andExpect(status().isNotFound());
         String created = mockMvc.perform(post("/notifications").header("Idempotency-Key", id)
                 .contentType(MediaType.APPLICATION_JSON).content(originalRequest))
             .andExpect(status().isCreated())
@@ -644,7 +772,7 @@ class NotificationIT {
             .isEqualTo(org.bson.Document.parse(originalRequest));
         assertThat(stored).doesNotContainKeys("transportMethod", "creationTransportMethod", "creationTransportMode");
 
-        String read = mockMvc.perform(get("/notifications/{id}", id)).andExpect(status().isOk())
+        String read = mockMvc.perform(ownedRead(id)).andExpect(status().isOk())
             .andReturn().getResponse().getContentAsString();
         String replay = mockMvc.perform(post("/notifications").header("Idempotency-Key", id)
                 .contentType(MediaType.APPLICATION_JSON).content(originalRequest))
@@ -682,7 +810,7 @@ class NotificationIT {
             .andExpect(jsonPath("$.notification.arrival.expectedArrivalAt").value("2026-12-24T23:15:00Z"))
             .andReturn().getResponse().getContentAsString();
         assertAggregate(patched);
-        String read = mockMvc.perform(get("/notifications/{id}", id)).andExpect(status().isOk())
+        String read = mockMvc.perform(ownedRead(id)).andExpect(status().isOk())
             .andReturn().getResponse().getContentAsString();
         var mapper = new ObjectMapper();
         assertThat(mapper.readTree(read)).isEqualTo(mapper.readTree(patched));
@@ -692,7 +820,7 @@ class NotificationIT {
     void pastArrivalIsRejectedWithoutChangingTheDraft() throws Exception {
         String id = UUID.randomUUID().toString();
         assertThat(create(id)).isEqualTo(201);
-        String before = mockMvc.perform(get("/notifications/{id}", id)).andExpect(status().isOk())
+        String before = mockMvc.perform(ownedRead(id)).andExpect(status().isOk())
             .andReturn().getResponse().getContentAsString();
 
         mockMvc.perform(patch("/notifications/{id}", id).contentType(MediaType.APPLICATION_JSON)
@@ -700,7 +828,7 @@ class NotificationIT {
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.errors['notification.arrival.expectedArrivalTime']").exists());
 
-        String after = mockMvc.perform(get("/notifications/{id}", id)).andExpect(status().isOk())
+        String after = mockMvc.perform(ownedRead(id)).andExpect(status().isOk())
             .andReturn().getResponse().getContentAsString();
         var mapper = new ObjectMapper();
         assertThat(mapper.readTree(after)).isEqualTo(mapper.readTree(before));
@@ -784,7 +912,7 @@ class NotificationIT {
             expected.put("concurrencyToken", save + 1);
             assertThat(actual).isEqualTo(expected);
             assertAggregate(patched);
-            String read = mockMvc.perform(get("/notifications/{id}", id)).andExpect(status().isOk())
+            String read = mockMvc.perform(ownedRead(id)).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
             assertThat(mapper.readTree(read)).isEqualTo(expected);
             previousSaveTime = saveTime;
@@ -836,7 +964,7 @@ class NotificationIT {
             .andExpect(jsonPath("$.createdAt").value(createdAt))
             .andExpect(jsonPath("$.updatedAt").value(createdAt));
         Instant previousUpdatedAt = Instant.parse(createdAt);
-        mockMvc.perform(get("/notifications/{id}", id)).andExpect(status().isOk())
+        mockMvc.perform(ownedRead(id)).andExpect(status().isOk())
             .andExpect(jsonPath("$.reference").value(reference))
             .andExpect(jsonPath("$.notification.transport.mode").value("VESSEL"));
         for (String mode : new String[]{"AIR_FREIGHT", "ROAD_VEHICLE"}) {
@@ -854,7 +982,7 @@ class NotificationIT {
         }
         assertThat(counterValue("notification_created")).isEqualTo(createdBefore + 1);
         assertThat(counterValue("notification_updated")).isEqualTo(updatedBefore + 2);
-        mockMvc.perform(get("/notifications/{id}", id)).andExpect(status().isOk())
+        mockMvc.perform(ownedRead(id)).andExpect(status().isOk())
             .andExpect(jsonPath("$.notification.transport.mode").value("ROAD_VEHICLE"));
         var stored = mongoTemplate.getCollection("notifications").find(new org.bson.Document("_id", id)).first();
         assertThat(stored).isNotNull();
@@ -901,8 +1029,8 @@ class NotificationIT {
         UUID missing = UUID.randomUUID();
         mockMvc.perform(patch("/notifications/{id}", missing).contentType(MediaType.APPLICATION_JSON)
                 .content(body("ROAD_VEHICLE"))).andExpect(status().isNotFound());
-        mockMvc.perform(get("/notifications/{id}", missing)).andExpect(status().isNotFound());
-        mockMvc.perform(get("/notifications/{id}", id)).andExpect(status().isOk())
+        mockMvc.perform(ownedRead(missing.toString())).andExpect(status().isNotFound());
+        mockMvc.perform(ownedRead(id)).andExpect(status().isOk())
             .andExpect(jsonPath("$.organisationId").value("represented-importer"))
             .andExpect(jsonPath("$.notification.transport.mode").value("VESSEL"));
     }
@@ -930,7 +1058,7 @@ class NotificationIT {
         mockMvc.perform(post("/notifications").header("Idempotency-Key", id)
                 .contentType(MediaType.APPLICATION_JSON).content(body("ROAD_VEHICLE")))
             .andExpect(status().isConflict());
-        String read = mockMvc.perform(get("/notifications/{id}", id)).andExpect(status().isOk())
+        String read = mockMvc.perform(ownedRead(id)).andExpect(status().isOk())
             .andExpect(jsonPath("$.notification.transport.mode").value("ROAD_VEHICLE"))
             .andReturn().getResponse().getContentAsString();
         assertThat(mapper.readTree(read)).isEqualTo(mapper.readTree(patched));
@@ -959,7 +1087,7 @@ class NotificationIT {
         mockMvc.perform(post("/notifications").header("Idempotency-Key", shortForm)
                 .contentType(MediaType.APPLICATION_JSON).content(body("AIR_FREIGHT")))
             .andExpect(status().isBadRequest());
-        mockMvc.perform(get("/notifications/{id}", shortForm)).andExpect(status().isBadRequest());
+        mockMvc.perform(ownedRead(shortForm)).andExpect(status().isBadRequest());
         mockMvc.perform(patch("/notifications/{id}", shortForm)
                 .contentType(MediaType.APPLICATION_JSON).content(body("AIR_FREIGHT")))
             .andExpect(status().isBadRequest());
@@ -1023,8 +1151,17 @@ class NotificationIT {
         return id;
     }
 
+    private MockHttpServletRequestBuilder ownedRead(String id) {
+        return get("/notifications/{id}", id).header("X-Organisation-Id", "represented-importer");
+    }
+
     private JsonNode readNotification(String id) throws Exception {
-        String json = mockMvc.perform(get("/notifications/{id}", id)).andExpect(status().isOk())
+        return readNotification(id, "represented-importer");
+    }
+
+    private JsonNode readNotification(String id, String organisation) throws Exception {
+        String json = mockMvc.perform(get("/notifications/{id}", id).header("X-Organisation-Id", organisation))
+            .andExpect(status().isOk())
             .andReturn().getResponse().getContentAsString();
         return new ObjectMapper().readTree(json);
     }
@@ -1039,6 +1176,7 @@ class NotificationIT {
                 {
                   "organisationId":"represented-importer",
                   "acceptedByUserId":"test-signer",
+                  "importer":{"name":"North Quay Seafood Ltd","email":"north-quay-seafood@example.com"},
                   "concurrencyToken":%d,
                   "declaration":{
                     "optionVersion":"v1",
@@ -1046,6 +1184,13 @@ class NotificationIT {
                   }
                 }
                 """.formatted(version);
+    }
+
+    private ObjectNode agentSubmissionBody(int version) throws Exception {
+        var body = (ObjectNode) new ObjectMapper().readTree(submissionBody(version));
+        body.remove("importer");
+        return body.put("agentName", "Harbourgate Customs Services Ltd")
+            .put("agentEmail", "harbourgate-customs-services@example.com");
     }
 
     private String body(String mode) {

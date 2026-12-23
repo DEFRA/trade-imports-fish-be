@@ -47,7 +47,8 @@ jobs:
         uses: actions/configure-pages@v6
 
       - name: Install MkDocs
-        run: pip install --only-binary :all: mkdocs-material==9.8.1
+        run: >-
+          pip install --only-binary :all: mkdocs-material==9.8.1
 
       - name: Build documentation
         run: mkdocs build --strict
