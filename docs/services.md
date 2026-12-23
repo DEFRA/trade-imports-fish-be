@@ -63,7 +63,7 @@ For [document-set retries](document-api.md#retry-after-an-uncertain-result) and 
 3. Otherwise the draft must have the same organisation, `DRAFT` status and the requested `concurrencyToken`, and the agent capacity must match `createdBy.actingAs`; any mismatch returns `409`.
 4. The declaration must use `optionVersion` `v1` and contain exactly one accepted `IMPORT_NOTIFICATION_DECLARATION` statement, otherwise `400`.
 5. The service builds the proposed canonical record (declaration, `SUBMITTED` lifecycle status, incremented version, `submittedAt` and `updatedAt` from the application clock) and validates it against the submitted schema. Failures return `422`.
-6. A `findAndModify` guarded by ID, organisation, `DRAFT` status and the current `concurrencyToken` writes the submission and initializes `inspectionStatus` to `IN_PROGRESS`. If it matches nothing, the service rereads the record and returns it when it now matches the retry; otherwise it returns `409`.
+6. A `findAndModify` guarded by ID, organisation, `DRAFT` status and the current `concurrencyToken` writes the declaration, any supplied contact (`notification.agent` and `notification.responsibleParty` for an agent, otherwise `notification.importer`) and initializes `inspectionStatus` to `IN_PROGRESS`. If it matches nothing, the service rereads the record and returns it when it now matches the retry; otherwise it returns `409`.
 
 ## JSON schema resources
 

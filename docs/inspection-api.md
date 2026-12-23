@@ -173,8 +173,8 @@ Only the matching document entry is returned, not the full `documents` list. `tr
 
 [`DocumentContentService`](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/java/uk/gov/defra/trade/imports/fish/be/service/DocumentContentService.java) then finds the file in the `document_sets` collection:
 
-- It reads document sets with `notificationReferenceNumber` equal to the reference and `uploadStatus` of `ready`.
-- It selects the file whose `fileId` equals the `documentId`, with `fileStatus` of `complete`, no `deletedAt` and `removed` not `true`.
+- It reads document sets with `notificationReferenceNumber` equal to the reference and `uploadStatus` of `READY`.
+- It selects the file whose `fileId` equals the `documentId`, with `fileStatus` of `COMPLETE`, no `deletedAt` and `removed` not `true`. These are MongoDB values; the [upload results API](document-api.md#record-final-upload-results) accepts lowercase `ready` and `complete`.
 - More than one matching active file, or a file whose `s3Bucket` is not the configured documents bucket, fails with `500`.
 - A file without `s3Bucket` or `s3Key`, a missing S3 object, or an object that does not start with `%PDF-` returns `404`. The bytes are checked rather than the stored content type.
 - Other S3 or read failures surface as `500`.
