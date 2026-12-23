@@ -40,7 +40,7 @@ public class DocumentContentService {
 
     PdfContent openPdf(String reference, String documentId) {
         var file = findFile(reference, documentId);
-        // TODO(FISB-251): Agree how to verify the upload-to-key binding. FISB-248 accepts caller-supplied keys.
+        // The persisted document set is the source of truth for the S3 object key.
         if (!documentsBucket.equals(file.s3Bucket())) {
             throw new IllegalStateException("Document is outside the configured documents bucket");
         }
@@ -48,7 +48,7 @@ public class DocumentContentService {
         ResponseInputStream<GetObjectResponse> object;
         try {
             object = s3.getObject(request);
-        } catch (NoSuchKeyException ex) {
+        } catch (NoSuchKeyException _) {
             throw new NotFoundException("No content available for document: " + documentId);
         }
 

@@ -12,7 +12,7 @@ import uk.gov.defra.trade.imports.fish.be.controller.dto.ConsignmentListItem.Doc
 public record ConsignmentDetailResponse(
     String reference,
     String status,
-    Instant subbmitedAtDate,
+    Instant submittedAtDate,
     ArrivalTiming arrival,
     PartyIdentity importer,
     TransportSummary transport,

@@ -596,12 +596,12 @@ class NotificationIT {
     }
 
     private static Document inspectionRecord(String id, String reference, String status, String port, Instant submittedAt) {
-        var record = new Document("_id", id).append("reference", reference).append("status", status)
+        var notificationRecord = new Document("_id", id).append("reference", reference).append("status", status)
             .append("submittedAt", Date.from(submittedAt));
         if ("SUBMITTED".equals(status)) {
-            record.append("inspectionStatus", "IN_PROGRESS");
+            notificationRecord.append("inspectionStatus", "IN_PROGRESS");
         }
-        return record
+        return notificationRecord
             .append("notification", new Document("arrival", new Document("portOfEntry", port))
                 .append("documents", List.of(new Document("documentId", "doc-1")
                     .append("documentType", "CATCH_CERTIFICATE"))));
@@ -613,15 +613,15 @@ class NotificationIT {
         String fileId = UUID.randomUUID().toString();
         String id = UUID.randomUUID().toString();
         var records = mongoTemplate.getCollection("notifications");
-        var record = inspectionRecord(id, reference, "SUBMITTED", " GrImSbY ", Instant.now());
-        record.get("notification", Document.class).put("documents", List.of(
+        var notificationRecord = inspectionRecord(id, reference, "SUBMITTED", " GrImSbY ", Instant.now());
+        notificationRecord.get("notification", Document.class).put("documents", List.of(
             new Document("documentId", fileId).append("documentType", "CATCH_CERTIFICATE")));
         var file = new UploadedFile(fileId, "Catch certificate.pdf", null, FileStatus.COMPLETE, null, null,
             null, OBJECT_KEY, BUCKET, null, null, null, null, null);
         var set = mongoTemplate.insert(new DocumentSet(null, UUID.randomUUID().toString(), reference,
             Instant.now(), UploadStatus.READY, List.of(file)));
         try {
-            records.insertOne(record);
+            records.insertOne(notificationRecord);
             String path = "/consignments/" + reference + "/documents/" + fileId;
             mockMvc.perform(get(path).header(AUTHORIZATION, GRIMSBY_ID))
                 .andExpect(status().isOk())
@@ -652,7 +652,7 @@ class NotificationIT {
             mockMvc.perform(get("/consignments/{reference}", ref).header(AUTHORIZATION, GRIMSBY_ID))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.reference").value(ref))
                 .andExpect(jsonPath("$.arrival.portOfEntry").value("Grimsby"))
-                .andExpect(jsonPath("$.subbmitedAtDate").value("2026-11-12T14:30:00Z"))
+                .andExpect(jsonPath("$.submittedAtDate").value("2026-11-12T14:30:00Z"))
                 .andExpect(jsonPath("$.submittedAt").doesNotExist());
             mockMvc.perform(get("/consignments/{reference}/documents/doc-1", ref).header(AUTHORIZATION, GRIMSBY_ID))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.documentId").value("doc-1"))
@@ -760,6 +760,8 @@ class NotificationIT {
                 .andExpect(jsonPath("$.items[*].reference", not(hasItem(ref))));
             mockMvc.perform(get(detailPath).header(AUTHORIZATION, doverId)).andExpect(status().isForbidden());
             mockMvc.perform(get(certificatePath).header(AUTHORIZATION, doverId)).andExpect(status().isForbidden());
+            mockMvc.perform(get(certificatePath + "/content").header(AUTHORIZATION, doverId))
+                .andExpect(status().isForbidden());
             mockMvc.perform(get(detailPath + "/documents/doc-9").header(AUTHORIZATION, doverId))
                 .andExpect(status().isForbidden());
 

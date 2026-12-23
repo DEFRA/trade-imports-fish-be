@@ -33,6 +33,12 @@ Invoke-RestMethod 'http://localhost:8085/consignments' -Headers $headers
 
 All four routes match only the port name in `notification.arrival.portOfEntry`, ignoring case and leading or trailing whitespace, including non-breaking spaces and other Unicode separators. For example, ` gRiMsBy ` matches Grimsby, but `Grim sby`, `Port of Grimsby` and the UN/LOCODE `GBGSY` do not. Only `SUBMITTED` records are visible; creating a draft alone will not populate the list.
 
+## Country names
+
+List, detail and catch certificate responses use English country names for `countryOfExport`. On catch certificates, `exporter.address.countryCode`, `importer.address.countryCode` and `agent.address.countryCode` also contain display names, so clients can show addresses without looking up country codes.
+
+The API converts recognised two-letter ISO country codes to English names, ignoring case and surrounding whitespace. For example, `IS` becomes `Iceland`. Both `GB` and `UK` become `United Kingdom`. Unrecognised values are returned unchanged.
+
 ## List response
 
 `GET /consignments` returns `200` with `items`, the effective `limit`, the requested `offset` and `total`. The service honours limits of 1 to 10. Larger limits return `200` with `limit: 10` and at most 10 items. A limit below 1 or a negative offset returns `400`.
@@ -47,7 +53,7 @@ All four routes match only the port name in `notification.arrival.portOfEntry`, 
       "status": "IN_PROGRESS",
       "arrival": { "portOfEntry": "Grimsby", "expectedArrivalAt": "2026-11-30T06:00:00Z" },
       "importer": { "name": "New England Seafood International Ltd" },
-      "countryOfExport": "IS",
+      "countryOfExport": "Iceland",
       "commodities": [
         {
           "commodityCode": "03024400",
@@ -79,7 +85,7 @@ The list omits fishery product weights, party EORI and contact details, and inte
 {
   "reference": "GBN-FIS-26-M4X9B",
   "status": "IN_PROGRESS",
-  "subbmitedAtDate": "2026-11-27T10:15:00Z",
+  "submittedAtDate": "2026-11-27T10:15:00Z",
   "arrival": { "portOfEntry": "Grimsby", "expectedArrivalAt": "2026-11-30T06:00:00Z" },
   "importer": { "name": "New England Seafood International Ltd", "eori": "GB123456789012" },
   "transport": {
@@ -88,7 +94,7 @@ The list omits fishery product weights, party EORI and contact details, and inte
     "imoNumber": "9876543",
     "containerNumbers": ["MSCU1102101", "MSCU1102102"]
   },
-  "countryOfExport": "IS",
+  "countryOfExport": "Iceland",
   "commodities": [
     {
       "commodityCode": "03024400",
@@ -105,7 +111,7 @@ The list omits fishery product weights, party EORI and contact details, and inte
 }
 ```
 
-Weights are the importer's declared weights. The notification stores no separate catch certificate, processing statement or non-manipulation declaration weights, so none are returned. The notification's `submittedAt` is returned as `subbmitedAtDate` (the property name is spelled this way in [`ConsignmentDetailResponse`](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/java/uk/gov/defra/trade/imports/fish/be/controller/dto/ConsignmentDetailResponse.java)). `arrival.portOfEntry` is the assigned port's display name (`Grimsby` or `Dover`) on list items, details and certificates. Agent, exporter, contact details, addresses, CHED, border control post, fishery product weights and internal identifiers are not read or returned.
+Weights are the importer's declared weights. The notification stores no separate catch certificate, processing statement or non-manipulation declaration weights, so none are returned. The [detail response](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/java/uk/gov/defra/trade/imports/fish/be/controller/dto/ConsignmentDetailResponse.java) returns the notification's `submittedAt` timestamp as `submittedAtDate`. `arrival.portOfEntry` is the assigned port's display name (`Grimsby` or `Dover`) on list items, details and certificates. Agent, exporter, contact details, addresses, CHED, border control post, fishery product weights and internal identifiers are not read or returned.
 
 ## Catch certificate response
 
@@ -130,10 +136,10 @@ If multiple document types share a `documentId`, the route selects the first `CA
     "containerNumbers": ["MSCU1102101", "MSCU1102102"],
     "transportDocumentReference": "BL-ISL-2026-0318"
   },
-  "countryOfExport": "IS",
+  "countryOfExport": "Iceland",
   "exporter": {
     "name": "Nordic Catch ehf",
-    "address": { "addressLine1": "Hafnarbakki 2", "townOrCity": "Akureyri", "postcode": "600", "countryCode": "IS" }
+    "address": { "addressLine1": "Hafnarbakki 2", "townOrCity": "Akureyri", "postcode": "600", "countryCode": "Iceland" }
   },
   "importer": {
     "name": "New England Seafood International Ltd",
@@ -141,7 +147,7 @@ If multiple document types share a `documentId`, the route selects the first `CA
     "eori": "GB222333444000",
     "email": "imports@nesi.example",
     "phone": "+44 1472 000000",
-    "address": { "addressLine1": "Genesis Way", "townOrCity": "Healing, Grimsby", "postcode": "DN37 9TU", "countryCode": "GB" }
+    "address": { "addressLine1": "Genesis Way", "townOrCity": "Healing, Grimsby", "postcode": "DN37 9TU", "countryCode": "United Kingdom" }
   },
   "agent": {
     "name": "Example Customs Agents Ltd",
@@ -149,7 +155,7 @@ If multiple document types share a `documentId`, the route selects the first `CA
     "eori": "GB555666777000",
     "email": "sam@examplecustoms.example",
     "phone": "+44 1394 000000",
-    "address": { "addressLine1": "Port Road", "townOrCity": "Felixstowe", "postcode": "IP11 3XX", "countryCode": "GB" }
+    "address": { "addressLine1": "Port Road", "townOrCity": "Felixstowe", "postcode": "IP11 3XX", "countryCode": "United Kingdom" }
   },
   "commodities": [
     {

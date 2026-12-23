@@ -85,7 +85,6 @@ public class InspectionController {
         return consignmentService.findByReference(port, reference);
     }
 
-    //TODO: This shouldn't be catch Certificate response only - change the name to be more generic
     @GetMapping("/{reference}/documents/{documentId}")
     @Operation(summary = "Get a catch certificate by document ID")
     @ApiResponse(responseCode = "200", description = "Catch certificate found")
@@ -129,7 +128,11 @@ public class InspectionController {
         if (!StringUtils.hasText(filename)) {
             return disposition.build().toString();
         }
-        var name = StringUtils.getFilename(filename.replace('\\', '/')).replaceAll("\\p{Cntrl}", "");
+        var extractedName = StringUtils.getFilename(filename.replace('\\', '/'));
+        if (!StringUtils.hasText(extractedName)) {
+            return disposition.build().toString();
+        }
+        var name = extractedName.replaceAll("\\p{Cntrl}", "");
         if (StringUtils.hasText(name) && !".".equals(name) && !"..".equals(name)) {
             var charset = StandardCharsets.US_ASCII.newEncoder().canEncode(name)
                 ? StandardCharsets.US_ASCII : StandardCharsets.UTF_8;

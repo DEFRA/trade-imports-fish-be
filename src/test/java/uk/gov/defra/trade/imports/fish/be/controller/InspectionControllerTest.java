@@ -18,6 +18,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -87,7 +88,7 @@ class InspectionControllerTest {
             .andExpect(jsonPath("$.items.length()").value(1))
             .andExpect(jsonPath("$.items[0].reference").value(REFERENCE))
             .andExpect(jsonPath("$.items[0].status").value("IN_PROGRESS"))
-            .andExpect(jsonPath("$.items[0].subbmitedAtDate").doesNotExist())
+            .andExpect(jsonPath("$.items[0].submittedAtDate").doesNotExist())
             .andExpect(jsonPath("$.items[0].arrival.portOfEntry").value("Grimsby"))
             .andExpect(jsonPath("$.items[0].arrival.expectedArrivalAt").value("2026-11-30T06:00:00Z"))
             .andExpect(jsonPath("$.items[0].importer.name").value("New England Seafood International Ltd"))
@@ -104,7 +105,8 @@ class InspectionControllerTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.reference").value(REFERENCE))
             .andExpect(jsonPath("$.status").value("IN_PROGRESS"))
-            .andExpect(jsonPath("$.subbmitedAtDate").value("2026-12-08T13:34:04.236Z"))
+            .andExpect(jsonPath("$.submittedAtDate").value("2026-12-08T13:34:04.236Z"))
+            .andExpect(jsonPath("$.subbmitedAtDate").doesNotHaveJsonPath())
             .andExpect(jsonPath("$.arrival.portOfEntry").value("Grimsby"))
             .andExpect(jsonPath("$.arrival.expectedArrivalAt").value("2026-11-30T06:00:00Z"))
             .andExpect(jsonPath("$.importer.name").value("New England Seafood International Ltd"))
@@ -164,7 +166,7 @@ class InspectionControllerTest {
             .andExpect(jsonPath("$.arrival.portOfEntry").value("Grimsby"))
             .andExpect(jsonPath("$.countryOfExport").value("Iceland"))
             .andExpect(jsonPath("$.importer.address.countryCode").value("United Kingdom"))
-            .andExpect(jsonPath("$.subbmitedAtDate").doesNotExist())
+            .andExpect(jsonPath("$.submittedAtDate").doesNotExist())
             .andExpect(jsonPath("$.arrival.expectedArrivalDate").value("2026-11-30"))
             .andExpect(jsonPath("$.transport.transportDocumentReference").value("BL-ISL-2026-0318"))
             .andExpect(jsonPath("$.exporter.address.townOrCity").value("Akureyri"))
@@ -212,6 +214,21 @@ class InspectionControllerTest {
             .andExpect(content().bytes(bytes))
             .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION,
                 containsString("filename*=UTF-8''caf%C3%A9.pdf")));
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {" ", "uploads/", "uploads/.", "uploads/..", "uploads/\u0001"})
+    void servesPdfInlineWithoutAnUnusableFilename(String filename) throws Exception {
+        var bytes = "%PDF-1.7\n%%EOF".getBytes(StandardCharsets.US_ASCII);
+        when(service.openCatchCertificate(GRIMSBY, REFERENCE, "doc-1")).thenReturn(
+            new PdfContent(filename, null, new ByteArrayInputStream(bytes)));
+
+        mvc.perform(get(CONTENT_PATH, REFERENCE, "doc-1").header(AUTHORIZATION, GRIMSBY_ID)
+                .accept(MediaType.APPLICATION_PDF))
+            .andExpect(status().isOk())
+            .andExpect(content().bytes(bytes))
+            .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, "inline"));
     }
 
     @Test

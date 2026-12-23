@@ -86,14 +86,7 @@ public class NotificationSubmissionService {
         draft.setInspectionStatus(InspectionStatus.IN_PROGRESS);
         draft.setSubmittedAt(submittedAt);
         draft.setUpdatedAt(submittedAt);
-        var failures = submittedSchema.validate(mapper.valueToTree(NotificationResponse.from(draft)));
-        if (!failures.isEmpty()) {
-            Map<String, String> errors = new HashMap<>();
-            for (var failure : failures) {
-                errors.put(errorPath(failure), "Does not meet the submission requirement: " + failure.getType());
-            }
-            throw new SubmissionValidationException(HttpStatus.UNPROCESSABLE_ENTITY, errors);
-        }
+        validateSubmittedNotification(draft);
 
         var update = new Update()
             .set("notification.declaration", declaration)
