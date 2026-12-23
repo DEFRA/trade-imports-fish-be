@@ -14,9 +14,9 @@
     },
     "reference": {
       "type": "string",
-      "pattern": "^GBN-FIS-\\d{2}-[A-Z0-9]{5}$",
-      "description": "Unique reference of the notification, in the form GBN-FIS-YY-XXXXX. It is allocated when the draft is first saved and does not change.",
-      "examples": ["GBN-FIS-26-A7K2Q"]
+      "pattern": "^GBN-FIS-[0-9]{2}-[0-9A-HJKMNP-TV-Z]{6}$",
+      "description": "Unique reference of the notification, in the form GBN-FIS-YY-XXXXXX, where YY is the two-digit year and XXXXXX is six Crockford base32 characters (digits and uppercase letters, excluding I, L, O and U). It is allocated when the draft is first saved and does not change.",
+      "examples": ["GBN-FIS-26-7K2Q9X"]
     },
     "organisationId": {
       "type": "string",
