@@ -608,25 +608,39 @@ class NotificationIT {
     }
 
     @Test
-    void streamsTheOriginalPdfForTheAttachedCertificateWithoutChangingTheJsonRoute() throws Exception {
+    void returnsUploadNamesOnInspectionDetailsAndStreamsTheOriginalCertificate() throws Exception {
         String reference = "GBN-FIS-26-PDF01";
         String fileId = UUID.randomUUID().toString();
         String id = UUID.randomUUID().toString();
         var records = mongoTemplate.getCollection("notifications");
         var notificationRecord = inspectionRecord(id, reference, "SUBMITTED", " GrImSbY ", Instant.now());
         notificationRecord.get("notification", Document.class).put("documents", List.of(
-            new Document("documentId", fileId).append("documentType", "CATCH_CERTIFICATE")));
+            new Document("documentId", fileId).append("documentType", "CATCH_CERTIFICATE"),
+            new Document("documentId", "ps").append("documentType", "PROCESSING_STATEMENT"),
+            new Document("documentId", "missing").append("documentType", "ADDITIONAL")));
         var file = new UploadedFile(fileId, "Catch certificate.pdf", null, FileStatus.COMPLETE, null, null,
             null, OBJECT_KEY, BUCKET, null, null, null, null, null);
+        var statement = new UploadedFile("ps", "Statement.pdf", null, FileStatus.COMPLETE, null, null,
+            null, null, null, null, null, null, null, null);
         var set = mongoTemplate.insert(new DocumentSet(null, UUID.randomUUID().toString(), reference,
-            Instant.now(), UploadStatus.READY, List.of(file)));
+            Instant.now(), UploadStatus.READY, List.of(statement, file)));
         try {
             records.insertOne(notificationRecord);
+            mockMvc.perform(get("/consignments/" + reference).header(AUTHORIZATION, GRIMSBY_ID))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.documents[0].documentId").value(fileId))
+                .andExpect(jsonPath("$.documents[0].documentName").value("Catch certificate.pdf"))
+                .andExpect(jsonPath("$.documents[0].documentReference").doesNotExist())
+                .andExpect(jsonPath("$.documents[1].documentName").value("Statement.pdf"))
+                .andExpect(jsonPath("$.documents[2].documentId").value("missing"))
+                .andExpect(jsonPath("$.documents[2].documentName").doesNotExist());
             String path = "/consignments/" + reference + "/documents/" + fileId;
             mockMvc.perform(get(path).header(AUTHORIZATION, GRIMSBY_ID))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.documentId").value(fileId))
+                .andExpect(jsonPath("$.documentName").value("Catch certificate.pdf"))
+                .andExpect(jsonPath("$.documentReference").doesNotExist())
                 .andExpect(jsonPath("$.s3Key").doesNotExist());
             mockMvc.perform(get(path + "/content").header(AUTHORIZATION, GRIMSBY_ID).accept(MediaType.APPLICATION_PDF))
                 .andExpect(status().isOk())
@@ -788,8 +802,8 @@ class NotificationIT {
             "03024400", "Mackerel, fresh or chilled", 2000.0, List.of(new ConsignmentListItem.SpeciesLine(
                 "MAC", "Atlantic mackerel", "Scomber scombrus", 1200.0))));
         assertThat(item.documents()).containsExactly(
-            new ConsignmentListItem.DocumentSummary("doc-1", "CATCH_CERTIFICATE", "ISL 2026 CC 004417", "COMPLETE"),
-            new ConsignmentListItem.DocumentSummary("doc-2", "PROCESSING_STATEMENT", null, null));
+            new ConsignmentListItem.DocumentSummary("doc-1", null, "CATCH_CERTIFICATE", "ISL 2026 CC 004417", "COMPLETE"),
+            new ConsignmentListItem.DocumentSummary("doc-2", null, "PROCESSING_STATEMENT", null, null));
     }
 
     private static void assertInspectionDetail(ConsignmentDetailResponse detail, ConsignmentListItem item) {

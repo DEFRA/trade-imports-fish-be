@@ -12,6 +12,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -131,7 +132,8 @@ class ConsignmentServiceTest {
             "03024400", "Mackerel, fresh or chilled", 2000.0, List.of(new ConsignmentListItem.SpeciesLine(
                 "MAC", "Atlantic mackerel", "Scomber scombrus", 1200.0))));
         assertThat(item.documents()).containsExactly(new ConsignmentListItem.DocumentSummary(
-            "CC-IS-2026-11021-01", "CATCH_CERTIFICATE", "ISL 2026 CC 004417", "COMPLETE"));
+            "CC-IS-2026-11021-01", null, "CATCH_CERTIFICATE", "ISL 2026 CC 004417", "COMPLETE"));
+        verifyNoInteractions(documentContent);
     }
 
     @ParameterizedTest
@@ -201,6 +203,8 @@ class ConsignmentServiceTest {
     void mapsTheDetailForTheConsignmentPage() {
         when(repository.findDetailByReferenceAndStatus(REFERENCE, NotificationStatus.SUBMITTED))
             .thenReturn(Optional.of(detailedConsignment()));
+        when(documentContent.documentNames(REFERENCE, Set.of("CC-IS-2026-11021-01")))
+            .thenReturn(Map.of("CC-IS-2026-11021-01", "catch.pdf"));
 
         var detail = service.findByReference(GRIMSBY, REFERENCE);
 
@@ -214,7 +218,7 @@ class ConsignmentServiceTest {
             List.of(new ConsignmentListItem.CommodityLine("03024400", "Mackerel, fresh or chilled", 2000.0,
                 List.of(new ConsignmentListItem.SpeciesLine("MAC", "Atlantic mackerel", "Scomber scombrus",
                     1200.0)))),
-            List.of(new ConsignmentListItem.DocumentSummary("CC-IS-2026-11021-01", "CATCH_CERTIFICATE",
+            List.of(new ConsignmentListItem.DocumentSummary("CC-IS-2026-11021-01", "catch.pdf", "CATCH_CERTIFICATE",
                 "ISL 2026 CC 004417", "COMPLETE"))));
     }
 
@@ -247,10 +251,14 @@ class ConsignmentServiceTest {
         when(repository.findCertificateByReferenceAndStatus(REFERENCE, NotificationStatus.SUBMITTED))
             .thenReturn(Optional.of(certifiedConsignment(" GrImSbY ")));
 
+        when(documentContent.documentNames(REFERENCE, Set.of("CC-IS-2026-11021-01")))
+            .thenReturn(Map.of("CC-IS-2026-11021-01", "catch.pdf"));
+
         var certificate = service.findCatchCertificate(GRIMSBY, REFERENCE, "CC-IS-2026-11021-01");
 
         assertThat(certificate.reference()).isEqualTo(REFERENCE);
         assertThat(certificate.documentId()).isEqualTo("CC-IS-2026-11021-01");
+        assertThat(certificate.documentName()).isEqualTo("catch.pdf");
         assertThat(certificate.documentType()).isEqualTo("CATCH_CERTIFICATE");
         assertThat(certificate.documentReference()).isEqualTo("ISL 2026 CC 004417");
         assertThat(certificate.reviewStatus()).isEqualTo("COMPLETE");
@@ -283,7 +291,7 @@ class ConsignmentServiceTest {
             .thenReturn(Optional.of(stored));
 
         assertThat(service.findCatchCertificate(GRIMSBY, REFERENCE, "doc-1"))
-            .isEqualTo(new CatchCertificateResponse(REFERENCE, "doc-1", "CATCH_CERTIFICATE", null, null,
+            .isEqualTo(new CatchCertificateResponse(REFERENCE, "doc-1", null, "CATCH_CERTIFICATE", null, null,
                 new CatchCertificateResponse.ArrivalPortAndDate("Grimsby", null), null, null, null, null, null, null));
     }
 

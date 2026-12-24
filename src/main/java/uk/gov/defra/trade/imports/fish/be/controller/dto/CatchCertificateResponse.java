@@ -7,6 +7,7 @@ import java.util.List;
 public record CatchCertificateResponse(
     String reference,
     String documentId,
+    String documentName,
     String documentType,
     String documentReference,
     String reviewStatus,

@@ -48,10 +48,11 @@ final class ConsignmentMapper {
             toPartyName(notification.importer()),
             countryName(notification.countryOfExport()),
             toCommodityLines(notification.commodities()),
-            toDocumentSummaries(notification.documents()));
+            toDocumentSummaries(notification.documents(), Map.of()));
     }
 
-    static ConsignmentDetailResponse toDetail(NotificationAggregate consignment, String port) {
+    static ConsignmentDetailResponse toDetail(NotificationAggregate consignment, String port,
+                                               Map<String, String> documentNames) {
         var notification = consignment.getNotification();
         var submittedAt = consignment.getSubmittedAt();
         if (notification == null) {
@@ -67,17 +68,18 @@ final class ConsignmentMapper {
             toTransportSummary(notification.transport()),
             countryName(notification.countryOfExport()),
             toCommodityLines(notification.commodities()),
-            toDocumentSummaries(notification.documents()));
+            toDocumentSummaries(notification.documents(), documentNames));
     }
 
     static CatchCertificateResponse toCatchCertificate(NotificationAggregate consignment, DocumentRef document,
-                                                        String port) {
+                                                        String port, String documentName) {
         var notification = consignment.getNotification();
         var arrival = notification.arrival();
         var transport = notification.transport();
         return new CatchCertificateResponse(
             consignment.getReference(),
             document.documentId(),
+            documentName,
             document.documentType().name(),
             document.documentReference(),
             document.reviewStatus(),
@@ -189,11 +191,13 @@ final class ConsignmentMapper {
             .toList();
     }
 
-    private static List<DocumentSummary> toDocumentSummaries(List<DocumentRef> documents) {
+    private static List<DocumentSummary> toDocumentSummaries(List<DocumentRef> documents,
+                                                              Map<String, String> documentNames) {
         return documents == null ? null : documents.stream()
             .filter(Objects::nonNull)
             .map(document -> new DocumentSummary(
                 document.documentId(),
+                document.documentId() == null ? null : documentNames.get(document.documentId()),
                 documentTypeName(document),
                 document.documentReference(),
                 document.reviewStatus()))

@@ -34,6 +34,7 @@ public record ConsignmentListItem(
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record DocumentSummary(
         String documentId,
+        String documentName,
         String documentType,
         String documentReference,
         String reviewStatus

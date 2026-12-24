@@ -9,6 +9,7 @@ import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -44,6 +45,21 @@ class DocumentContentServiceTest {
     @BeforeEach
     void setUp() {
         service = new DocumentContentService(sets, s3, BUCKET);
+    }
+
+    @Test
+    void returnsOnlyRequestedActiveNonBlankNamesWithoutReadingS3() {
+        var blank = new UploadedFile("blank", "  ", null, FileStatus.COMPLETE, null, null, null,
+            null, null, null, null, null, null, null);
+        when(sets.findAllByNotificationReferenceNumber(REF)).thenReturn(List.of(
+            set(file("removed", FileStatus.COMPLETE, BUCKET, KEY, true)),
+            set(file("deleted", FileStatus.COMPLETE, BUCKET, KEY, false).withDeletedAt(Instant.now())),
+            set(file("other", FileStatus.COMPLETE, BUCKET, KEY, false)),
+            set(blank), set(file("doc", FileStatus.COMPLETE, null, null, false))));
+
+        assertThat(service.documentNames(REF, Set.of("removed", "deleted", "blank", "doc")))
+            .hasSize(1).containsEntry("doc", "cert.pdf");
+        verifyNoInteractions(s3);
     }
 
     @Test

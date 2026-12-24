@@ -6,6 +6,10 @@ import java.io.PushbackInputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -68,12 +72,29 @@ public class DocumentContentService {
         }
     }
 
-    private UploadedFile findFile(String reference, String documentId) {
-        var matches = documentSets.findAllByNotificationReferenceNumber(reference).stream()
+    Map<String, String> documentNames(String reference, Set<String> documentIds) {
+        if (documentIds.isEmpty()) {
+            return Map.of();
+        }
+        return activeFiles(reference)
+            .filter(file -> file.fileId() != null && documentIds.contains(file.fileId()))
+            .filter(file -> StringUtils.hasText(file.filename()))
+            .collect(Collectors.toMap(UploadedFile::fileId, UploadedFile::filename, (first, second) -> {
+                throw new IllegalStateException("Multiple active files for the same document");
+            }));
+    }
+
+    private Stream<UploadedFile> activeFiles(String reference) {
+        return documentSets.findAllByNotificationReferenceNumber(reference).stream()
             .filter(set -> set.uploadStatus() == UploadStatus.READY)
             .flatMap(set -> set.files().stream())
-            .filter(file -> documentId.equals(file.fileId()) && file.fileStatus() == FileStatus.COMPLETE)
-            .filter(file -> file.deletedAt() == null && !Boolean.TRUE.equals(file.removed()))
+            .filter(file -> file.fileStatus() == FileStatus.COMPLETE)
+            .filter(file -> file.deletedAt() == null && !Boolean.TRUE.equals(file.removed()));
+    }
+
+    private UploadedFile findFile(String reference, String documentId) {
+        var matches = activeFiles(reference)
+            .filter(file -> documentId.equals(file.fileId()))
             .limit(2)
             .toList();
         if (matches.size() > 1) {

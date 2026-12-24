@@ -2,6 +2,9 @@ package uk.gov.defra.trade.imports.fish.be.service;
 
 import com.mongodb.ReadPreference;
 import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
@@ -62,12 +65,19 @@ public class ConsignmentService {
         var consignment = repository.findDetailByReferenceAndStatus(reference, NotificationStatus.SUBMITTED)
             .orElseThrow(() -> new NotFoundException("Consignment not found with reference: " + reference));
         requireAtPort(port, consignment);
-        return ConsignmentMapper.toDetail(consignment, port);
+        var documents = consignment.getNotification().documents();
+        Set<String> ids = documents == null ? Set.of() : documents.stream()
+            .filter(Objects::nonNull)
+            .map(DocumentRef::documentId)
+            .filter(Objects::nonNull)
+            .collect(Collectors.toSet());
+        return ConsignmentMapper.toDetail(consignment, port, documentContent.documentNames(reference, ids));
     }
 
     public CatchCertificateResponse findCatchCertificate(String port, String reference, String documentId) {
         var match = requireCatchCertificate(port, reference, documentId);
-        return ConsignmentMapper.toCatchCertificate(match.consignment(), match.document(), port);
+        var name = documentContent.documentNames(reference, Set.of(documentId)).get(documentId);
+        return ConsignmentMapper.toCatchCertificate(match.consignment(), match.document(), port, name);
     }
 
     public DocumentContentService.PdfContent openCatchCertificate(String port, String reference, String documentId) {

@@ -57,7 +57,7 @@ class InspectionControllerTest {
             List.of(new ConsignmentListItem.CommodityLine("03024400", "Mackerel, fresh or chilled", 2000.0,
                 List.of(new ConsignmentListItem.SpeciesLine("MAC", "Atlantic mackerel", "Scomber scombrus",
                     1200.0)))),
-            List.of(new ConsignmentListItem.DocumentSummary("CC-IS-2026-11021-01", "CATCH_CERTIFICATE",
+            List.of(new ConsignmentListItem.DocumentSummary("CC-IS-2026-11021-01", null, "CATCH_CERTIFICATE",
                 "ISL 2026 CC 004417", "COMPLETE")))), 10, 0, 31);
     }
 
@@ -71,7 +71,7 @@ class InspectionControllerTest {
             List.of(new ConsignmentListItem.CommodityLine("03024400", "Mackerel, fresh or chilled", 2000.0,
                 List.of(new ConsignmentListItem.SpeciesLine("MAC", "Atlantic mackerel", "Scomber scombrus",
                     1200.0)))),
-            List.of(new ConsignmentListItem.DocumentSummary("CC-IS-2026-11021-01", "CATCH_CERTIFICATE",
+            List.of(new ConsignmentListItem.DocumentSummary("CC-IS-2026-11021-01", "catch.pdf", "CATCH_CERTIFICATE",
                 "ISL 2026 CC 004417", "COMPLETE")));
     }
 
@@ -124,6 +124,7 @@ class InspectionControllerTest {
             .andExpect(jsonPath("$.commodities[0].totalNetFisheryProductWeightKg").doesNotExist())
             .andExpect(jsonPath("$.documents[0].documentType").value("CATCH_CERTIFICATE"))
             .andExpect(jsonPath("$.documents[0].reviewStatus").value("COMPLETE"))
+            .andExpect(jsonPath("$.documents[0].documentName").value("catch.pdf"))
             .andExpect(jsonPath("$.agent").doesNotExist())
             .andExpect(jsonPath("$.exporter").doesNotExist())
             .andExpect(jsonPath("$.submittedAt").doesNotExist())
@@ -162,6 +163,7 @@ class InspectionControllerTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.reference").value(REFERENCE))
             .andExpect(jsonPath("$.documentId").value("doc-1"))
+            .andExpect(jsonPath("$.documentName").value("catch.pdf"))
             .andExpect(jsonPath("$.documentType").value("CATCH_CERTIFICATE"))
             .andExpect(jsonPath("$.arrival.portOfEntry").value("Grimsby"))
             .andExpect(jsonPath("$.countryOfExport").value("Iceland"))
@@ -187,7 +189,7 @@ class InspectionControllerTest {
     private static CatchCertificateResponse certificateResponse() {
         var address = new CatchCertificateResponse.Address("Genesis Way", null, "Healing, Grimsby", null,
             "DN37 9TU", "United Kingdom");
-        return new CatchCertificateResponse(REFERENCE, "doc-1", "CATCH_CERTIFICATE", "ISL 2026 CC 004417",
+        return new CatchCertificateResponse(REFERENCE, "doc-1", "catch.pdf", "CATCH_CERTIFICATE", "ISL 2026 CC 004417",
             "COMPLETE", new CatchCertificateResponse.ArrivalPortAndDate("Grimsby", "2026-11-30"),
             new CatchCertificateResponse.CertificateTransport("VESSEL", "NORDIC STAR", "9876543",
                 List.of("MSCU1102101"), "BL-ISL-2026-0318"),

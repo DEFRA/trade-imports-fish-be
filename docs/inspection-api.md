@@ -81,6 +81,10 @@ The list omits fishery product weights, party EORI and contact details, and inte
 
 `GET /consignments/{reference}` returns `200` with one consignment. It serves both the dashboard search by reference (which reads the same list-item values) and the consignment page, so the frontend picks the fields it needs. Absent fields are omitted rather than sent as `null`.
 
+For every document type, `documents[].documentName` is the original upload filename. The catch certificate response returns `documentName` at the top level. The paginated list does not include it.
+
+Both detail routes match `documentId` to `files[].fileId` in `document_sets` for the same notification reference. Only complete files in ready sets that have not been removed or deleted qualify. If no file matches or the filename is blank, the API omits `documentName` and keeps `documentId`. Use `documentId` in URLs and as the fallback label. `documentReference` comes from the notification, never from the filename.
+
 ```json
 {
   "reference": "GBN-FIS-26-M4X9B",
@@ -106,7 +110,7 @@ The list omits fishery product weights, party EORI and contact details, and inte
     }
   ],
   "documents": [
-    { "documentId": "CC-IS-2026-11021-01", "documentType": "CATCH_CERTIFICATE", "documentReference": "ISL 2026 CC 004417", "reviewStatus": "COMPLETE" }
+    { "documentId": "CC-IS-2026-11021-01", "documentName": "Catch certificate.pdf", "documentType": "CATCH_CERTIFICATE", "documentReference": "ISL 2026 CC 004417", "reviewStatus": "COMPLETE" }
   ]
 }
 ```
@@ -125,6 +129,7 @@ If multiple document types share a `documentId`, the route selects the first `CA
 {
   "reference": "GBN-FIS-26-M4X9B",
   "documentId": "CC-IS-2026-11021-01",
+  "documentName": "Catch certificate.pdf",
   "documentType": "CATCH_CERTIFICATE",
   "documentReference": "ISL 2026 CC 004417",
   "reviewStatus": "COMPLETE",
