@@ -2,6 +2,10 @@
 # MongoDB URI should be set via MONGO_URI environment variable
 # (defaults are in application.yml)
 
+cdp:
+  s3:
+    endpoint: ${AWS_ENDPOINT_URL:http://localhost:4566}
+
 logging:
   level:
     root: DEBUG

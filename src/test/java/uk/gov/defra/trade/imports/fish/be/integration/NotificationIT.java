@@ -1,9 +1,15 @@
 package uk.gov.defra.trade.imports.fish.be.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.not;
+import static org.springframework.http.HttpHeaders.AUTHORIZATION;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static uk.gov.defra.trade.imports.fish.be.NotificationSchemaAssertions.assertAggregate;
@@ -22,6 +28,8 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.UUID;
@@ -45,8 +53,10 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -55,15 +65,31 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.testcontainers.containers.MongoDBContainer;
 import org.testcontainers.utility.DockerImageName;
+import software.amazon.awssdk.auth.credentials.AnonymousCredentialsProvider;
+import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
 
+import uk.gov.defra.trade.imports.fish.be.controller.dto.CatchCertificateResponse;
+import uk.gov.defra.trade.imports.fish.be.controller.dto.ConsignmentDetailResponse;
+import uk.gov.defra.trade.imports.fish.be.controller.dto.ConsignmentListItem;
+import uk.gov.defra.trade.imports.fish.be.domain.DocumentSet;
+import uk.gov.defra.trade.imports.fish.be.domain.FileStatus;
+import uk.gov.defra.trade.imports.fish.be.domain.InspectionStatus;
 import uk.gov.defra.trade.imports.fish.be.domain.NotificationAggregate;
+import uk.gov.defra.trade.imports.fish.be.domain.UploadStatus;
+import uk.gov.defra.trade.imports.fish.be.domain.UploadedFile;
 import uk.gov.defra.trade.imports.fish.be.domain.repository.NotificationRepository;
+import uk.gov.defra.trade.imports.fish.be.exceptions.NotFoundException;
+import uk.gov.defra.trade.imports.fish.be.service.ConsignmentService;
 
 @ExtendWith(OutputCaptureExtension.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureMockMvc
 @ActiveProfiles("integration-test")
 class NotificationIT {
+    private static final String GRIMSBY_ID = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
+    private static final String BUCKET = "trade-imports-fish-documents";
+    private static final String OBJECT_KEY = "scanned/sample.pdf";
+    private static final ClassPathResource PDF = new ClassPathResource("s3/" + BUCKET + "/" + OBJECT_KEY);
     private static final String COMMODITY_REFERENCE_DATA = """
         [
           {"code":"03021400","name":"Atlantic salmon","species":[
@@ -78,11 +104,12 @@ class NotificationIT {
         ]
         """;
     private static MongoDBContainer mongoContainer;
-    private static HttpServer referenceDataServer;
+    private static HttpServer dependencyServer;
     @Autowired private MockMvc mockMvc;
     @Autowired private NotificationRepository repository;
     @Autowired private MongoTemplate mongoTemplate;
     @Autowired private MeterRegistry meterRegistry;
+    @Autowired private ConsignmentService consignments;
 
     @DynamicPropertySource
     static void testDependencies(DynamicPropertyRegistry registry) throws IOException {
@@ -105,8 +132,8 @@ class NotificationIT {
         registry.add("spring.data.mongodb.database", () -> mongoDatabase);
         registry.add("spring.data.mongodb.ssl.enabled", () -> false);
 
-        referenceDataServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        referenceDataServer.createContext("/commodities", exchange -> {
+        dependencyServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        dependencyServer.createContext("/commodities", exchange -> {
             try (exchange) {
                 byte[] body = COMMODITY_REFERENCE_DATA.getBytes(StandardCharsets.UTF_8);
                 exchange.getResponseHeaders().set("Content-Type", MediaType.APPLICATION_JSON_VALUE);
@@ -114,15 +141,25 @@ class NotificationIT {
                 exchange.getResponseBody().write(body);
             }
         });
-        referenceDataServer.start();
-        registry.add("reference-data.api-url", () -> "http://127.0.0.1:" + referenceDataServer.getAddress().getPort());
+        dependencyServer.createContext("/" + BUCKET + "/" + OBJECT_KEY, exchange -> {
+            try (exchange; var pdf = PDF.getInputStream()) {
+                exchange.getResponseHeaders().set("Content-Type", MediaType.APPLICATION_OCTET_STREAM_VALUE);
+                exchange.sendResponseHeaders(200, PDF.contentLength());
+                pdf.transferTo(exchange.getResponseBody());
+            }
+        });
+        dependencyServer.start();
+        String endpoint = "http://127.0.0.1:" + dependencyServer.getAddress().getPort();
+        registry.add("cdp.s3.endpoint", () -> endpoint);
+        registry.add("cdp.s3.documents-bucket", () -> BUCKET);
+        registry.add("reference-data.api-url", () -> endpoint);
         registry.add("reference-data.commodities-path", () -> "/commodities");
     }
 
     @AfterAll
     static void stopTestDependencies() {
-        if (referenceDataServer != null) {
-            referenceDataServer.stop(0);
+        if (dependencyServer != null) {
+            dependencyServer.stop(0);
         }
         if (mongoContainer != null) {
             mongoContainer.stop();
@@ -130,7 +167,13 @@ class NotificationIT {
     }
 
     @TestConfiguration
-    static class FixedClockConfiguration {
+    static class TestDependencies {
+        @Bean
+        @Primary
+        AwsCredentialsProvider localCredentials() {
+            return AnonymousCredentialsProvider.create();
+        }
+
         // Before the arrival dates used below, and before Mongo's currentDate used for updatedAt.
         @Bean
         @Primary
@@ -162,9 +205,12 @@ class NotificationIT {
             .andExpect(jsonPath("$.notification.declaration.statements[0].code").value("IMPORT_NOTIFICATION_DECLARATION"))
             .andExpect(jsonPath("$.notification.declaration.acceptedAt").value("2026-11-01T00:00:00Z"))
             .andExpect(jsonPath("$.submittedAt").value("2026-11-01T00:00:00Z"))
+            .andExpect(jsonPath("$.inspectionStatus").doesNotExist())
             .andReturn().getResponse().getContentAsString();
 
         assertSubmitted(submitted);
+        assertThat(repository.findById(id).orElseThrow().getInspectionStatus())
+            .isEqualTo(InspectionStatus.IN_PROGRESS);
         var saved = new ObjectMapper().readTree(submitted);
         assertThat(readNotification(id)).isEqualTo(saved);
         var savedAnswers = (ObjectNode) saved.path("notification");
@@ -503,6 +549,299 @@ class NotificationIT {
             new org.bson.Document("$set", new org.bson.Document("status", "DELETED")));
 
         mockMvc.perform(submit(id, 0)).andExpect(status().isConflict());
+    }
+
+    @Test
+    void inspectionPagesReturnEverySubmittedConsignmentAtThePortExactlyOnce() throws Exception {
+        var records = mongoTemplate.getCollection("notifications");
+        var fixtures = new ArrayList<Document>();
+        var expected = new ArrayList<String>();
+        Instant newest = Instant.parse("2026-11-12T14:30:00Z");
+        String prefix = UUID.randomUUID() + "-";
+        for (int i = 1; i <= 23; i++) {
+            String suffix = "%02d".formatted(i);
+            String reference = "GBN-FIS-26-GSY" + suffix;
+            Instant submittedAt = newest.minusSeconds(i == 11 ? 10 : i);
+            fixtures.add(inspectionRecord(prefix + suffix, reference, "SUBMITTED", "GRIMSBY", submittedAt));
+            expected.add(reference);
+        }
+        // Records 10 and 11 tie across the page boundary. The higher ID must come first.
+        Collections.swap(expected, 9, 10);
+        fixtures.add(inspectionRecord(prefix + "24", "GBN-FIS-26-DVR24", "SUBMITTED", "Dover", newest.minusSeconds(3)));
+        fixtures.add(inspectionRecord(prefix + "25", "GBN-FIS-26-GSY25", "DRAFT", "Grimsby", newest.minusSeconds(8)));
+        fixtures.add(inspectionRecord(prefix + "26", "GBN-FIS-26-GSY26", "DELETED", "Grimsby", newest.minusSeconds(15)));
+
+        try {
+            records.insertMany(fixtures);
+            var references = new ArrayList<>(inspectionPage("/consignments", 0, 10));
+            references.addAll(inspectionPage("/consignments?limit=50&offset=10", 10, 10));
+            references.addAll(inspectionPage("/consignments?offset=20", 20, 3));
+            assertThat(references).containsExactlyElementsOf(expected);
+            assertThat(inspectionPage("/consignments?offset=23", 23, 0)).isEmpty();
+        } finally {
+            var ids = fixtures.stream().map(fixture -> fixture.getString("_id")).toList();
+            records.deleteMany(new Document("_id", new Document("$in", ids)));
+        }
+    }
+
+    private List<String> inspectionPage(String path, int offset, int size) throws Exception {
+        String body = mockMvc.perform(get(path).header(AUTHORIZATION, GRIMSBY_ID))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.limit").value(10))
+            .andExpect(jsonPath("$.offset").value(offset))
+            .andExpect(jsonPath("$.total").value(23))
+            .andExpect(jsonPath("$.items.length()").value(size))
+            .andReturn().getResponse().getContentAsString();
+        return JsonPath.read(body, "$.items[*].reference");
+    }
+
+    private static Document inspectionRecord(String id, String reference, String status, String port, Instant submittedAt) {
+        var notificationRecord = new Document("_id", id).append("reference", reference).append("status", status)
+            .append("submittedAt", Date.from(submittedAt));
+        if ("SUBMITTED".equals(status)) {
+            notificationRecord.append("inspectionStatus", "IN_PROGRESS");
+        }
+        return notificationRecord
+            .append("notification", new Document("arrival", new Document("portOfEntry", port))
+                .append("documents", List.of(new Document("documentId", "doc-1")
+                    .append("documentType", "CATCH_CERTIFICATE"))));
+    }
+
+    @Test
+    void returnsUploadNamesOnInspectionDetailsAndStreamsTheOriginalCertificate() throws Exception {
+        String reference = "GBN-FIS-26-PDF01";
+        String fileId = UUID.randomUUID().toString();
+        String id = UUID.randomUUID().toString();
+        var records = mongoTemplate.getCollection("notifications");
+        var notificationRecord = inspectionRecord(id, reference, "SUBMITTED", " GrImSbY ", Instant.now());
+        notificationRecord.get("notification", Document.class).put("documents", List.of(
+            new Document("documentId", fileId).append("documentType", "CATCH_CERTIFICATE"),
+            new Document("documentId", "ps").append("documentType", "PROCESSING_STATEMENT"),
+            new Document("documentId", "missing").append("documentType", "ADDITIONAL")));
+        var file = new UploadedFile(fileId, "Catch certificate.pdf", null, FileStatus.COMPLETE, null, null,
+            null, OBJECT_KEY, BUCKET, null, null, null, null, null);
+        var statement = new UploadedFile("ps", "Statement.pdf", null, FileStatus.COMPLETE, null, null,
+            null, null, null, null, null, null, null, null);
+        var set = mongoTemplate.insert(new DocumentSet(null, UUID.randomUUID().toString(), reference,
+            Instant.now(), UploadStatus.READY, List.of(statement, file)));
+        try {
+            records.insertOne(notificationRecord);
+            mockMvc.perform(get("/consignments/" + reference).header(AUTHORIZATION, GRIMSBY_ID))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.documents[0].documentId").value(fileId))
+                .andExpect(jsonPath("$.documents[0].documentName").value("Catch certificate.pdf"))
+                .andExpect(jsonPath("$.documents[0].documentReference").doesNotExist())
+                .andExpect(jsonPath("$.documents[1].documentName").value("Statement.pdf"))
+                .andExpect(jsonPath("$.documents[2].documentId").value("missing"))
+                .andExpect(jsonPath("$.documents[2].documentName").doesNotExist());
+            String path = "/consignments/" + reference + "/documents/" + fileId;
+            mockMvc.perform(get(path).header(AUTHORIZATION, GRIMSBY_ID))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.documentId").value(fileId))
+                .andExpect(jsonPath("$.documentName").value("Catch certificate.pdf"))
+                .andExpect(jsonPath("$.documentReference").doesNotExist())
+                .andExpect(jsonPath("$.s3Key").doesNotExist());
+            mockMvc.perform(get(path + "/content").header(AUTHORIZATION, GRIMSBY_ID).accept(MediaType.APPLICATION_PDF))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.APPLICATION_PDF))
+                .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"Catch certificate.pdf\""))
+                .andExpect(header().longValue(HttpHeaders.CONTENT_LENGTH, PDF.contentLength()))
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+                .andExpect(content().bytes(PDF.getContentAsByteArray()));
+        } finally {
+            records.deleteOne(new Document("_id", id));
+            mongoTemplate.remove(set);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Grimsby", " GRIMSBY\t", " gRimSbY ", "\u00a0Grimsby\u00a0", "\u2003Grimsby\u202f"})
+    void inspectionRoutesRecogniseTheSameStoredPort(String port) throws Exception {
+        var records = mongoTemplate.getCollection("notifications");
+        String id = UUID.randomUUID().toString();
+        String ref = "GBN-FIS-26-GSY01";
+        records.insertOne(inspectionRecord(id, ref, "SUBMITTED", port, Instant.parse("2026-11-12T14:30:00Z")));
+        try {
+            mockMvc.perform(get("/consignments/{reference}", ref).header(AUTHORIZATION, GRIMSBY_ID))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.reference").value(ref))
+                .andExpect(jsonPath("$.arrival.portOfEntry").value("Grimsby"))
+                .andExpect(jsonPath("$.submittedAtDate").value("2026-11-12T14:30:00Z"))
+                .andExpect(jsonPath("$.submittedAt").doesNotExist());
+            mockMvc.perform(get("/consignments/{reference}/documents/doc-1", ref).header(AUTHORIZATION, GRIMSBY_ID))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.documentId").value("doc-1"))
+                .andExpect(jsonPath("$.arrival.portOfEntry").value("Grimsby"));
+            mockMvc.perform(get("/consignments").header(AUTHORIZATION, GRIMSBY_ID))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items[*].reference", hasItem(ref)))
+                .andExpect(jsonPath("$.items[0].arrival.portOfEntry").value("Grimsby"))
+                .andExpect(jsonPath("$.total").value(1));
+        } finally {
+            records.deleteOne(new Document("_id", id));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"GBGSY", " gbGsY\t", "Grim\u00a0sby", "Port of Grimsby", "Dover"})
+    void inspectionRoutesRejectNonMatchingPortNamesAndCodes(String port) throws Exception {
+        var records = mongoTemplate.getCollection("notifications");
+        String id = UUID.randomUUID().toString();
+        String ref = "GBN-FIS-26-GSY01";
+        records.insertOne(inspectionRecord(id, ref, "SUBMITTED", port, Instant.parse("2026-11-12T14:30:00Z")));
+        try {
+            mockMvc.perform(get("/consignments").header(AUTHORIZATION, GRIMSBY_ID))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items").isEmpty())
+                .andExpect(jsonPath("$.total").value(0));
+            mockMvc.perform(get("/consignments/{reference}", ref).header(AUTHORIZATION, GRIMSBY_ID))
+                .andExpect(status().isForbidden());
+            mockMvc.perform(get("/consignments/{reference}/documents/doc-1", ref).header(AUTHORIZATION, GRIMSBY_ID))
+                .andExpect(status().isForbidden());
+            mockMvc.perform(get("/consignments/{reference}/documents/doc-1/content", ref)
+                    .header(AUTHORIZATION, GRIMSBY_ID).accept(MediaType.APPLICATION_PDF))
+                .andExpect(status().isForbidden());
+        } finally {
+            records.deleteOne(new Document("_id", id));
+        }
+    }
+
+    @Test
+    void inspectionPortFilterIgnoresCaseAndWhitespaceAndOnlyReadsSubmittedRecords() throws Exception {
+        var records = mongoTemplate.getCollection("notifications");
+        String id = UUID.randomUUID().toString();
+        String ref = "GBN-FIS-26-GSY01";
+        Document filter = new Document("_id", id);
+        records.insertOne(new Document("_id", id).append("reference", ref).append("status", "DRAFT")
+            .append("submittedAt", Date.from(Instant.parse("2026-11-12T14:30:00Z")))
+            .append("notification", new Document("arrival", new Document("portOfEntry", " grimsby ")
+                    .append("expectedArrivalDate", "2026-11-30")
+                    .append("expectedArrivalAt", Date.from(Instant.parse("2026-11-30T06:00:00Z"))))
+                .append("countryOfExport", "IS")
+                .append("transport", new Document("mode", "VESSEL").append("vesselName", "NORDIC STAR")
+                    .append("imoNumber", "9876543").append("containerNumbers", List.of("MSCU1102101"))
+                    .append("transportDocumentReference", "BL-ISL-2026-0318"))
+                .append("importer", new Document("name", "New England Seafood International Ltd")
+                    .append("contactName", "Jamie Example").append("eori", "GB222333444000")
+                    .append("email", "imports@nesi.example").append("phone", "+44 1472 000000")
+                    .append("address", new Document("addressLine1", "Genesis Way")
+                        .append("townOrCity", "Healing, Grimsby").append("postcode", "DN37 9TU")
+                        .append("countryCode", "GB")))
+                .append("exporter", new Document("name", "Nordic Catch ehf")
+                    .append("address", new Document("addressLine1", "Hafnarbakki 2")
+                        .append("townOrCity", "Akureyri").append("postcode", "600").append("countryCode", "IS")))
+                .append("agent", new Document("name", "Example Customs Agents Ltd")
+                    .append("contactName", "Sam Agent").append("eori", "GB555666777000")
+                    .append("email", "agent@example.org").append("phone", "+44 1394 000000")
+                    .append("address", new Document("townOrCity", "Felixstowe")))
+                .append("commodities", List.of(new Document("commodityCode", "03024400")
+                    .append("description", "Mackerel, fresh or chilled")
+                    .append("totalNetWeightKg", 2000.0).append("totalNetFisheryProductWeightKg", 1900.0)
+                    .append("species", List.of(new Document("speciesCode", "MAC")
+                        .append("commonName", "Atlantic mackerel").append("scientificName", "Scomber scombrus")
+                        .append("netWeightKg", 1200.0)
+                        .append("netFisheryProductWeightKg", 1150.0)))))
+                .append("documents", List.of(
+                    new Document("documentId", "doc-1").append("documentType", "CATCH_CERTIFICATE")
+                        .append("documentReference", "ISL 2026 CC 004417").append("reviewStatus", "COMPLETE"),
+                    new Document("documentId", "doc-2").append("documentType", "PROCESSING_STATEMENT")))));
+        String grimsby = "Grimsby";
+        try {
+            assertThatThrownBy(() -> consignments.findByReference(grimsby, ref))
+                .isInstanceOf(NotFoundException.class);
+            assertThatThrownBy(() -> consignments.findCatchCertificate(grimsby, ref, "doc-1"))
+                .isInstanceOf(NotFoundException.class);
+            assertThat(consignments.findAll(grimsby, 10, 0).items())
+                .noneMatch(item -> ref.equals(item.reference()));
+            records.updateOne(filter, new Document("$set", new Document("status", "SUBMITTED")
+                .append("inspectionStatus", "IN_PROGRESS")));
+            var page = consignments.findAll(grimsby, 10, 0);
+            assertThat(page.total()).isGreaterThanOrEqualTo(1);
+            var item = page.items().stream().filter(candidate -> ref.equals(candidate.reference())).findFirst()
+                .orElseThrow();
+            assertInspectionListItem(item);
+            var detail = consignments.findByReference(grimsby, ref);
+            assertInspectionDetail(detail, item);
+            var certificate = consignments.findCatchCertificate(grimsby, ref, "doc-1");
+            assertInspectionCertificate(certificate, detail);
+            assertThatThrownBy(() -> consignments.findCatchCertificate(grimsby, ref, "doc-2"))
+                .isInstanceOf(NotFoundException.class);
+            assertThatThrownBy(() -> consignments.findCatchCertificate(grimsby, ref, "doc-9"))
+                .isInstanceOf(NotFoundException.class);
+
+            String doverId = "b3f1a2d4-5e68-4c1b-9a37-2d8e4f6a1c05";
+            String detailPath = "/consignments/" + ref;
+            String certificatePath = detailPath + "/documents/doc-1";
+            mockMvc.perform(get("/consignments").header(AUTHORIZATION, doverId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[*].reference", not(hasItem(ref))));
+            mockMvc.perform(get(detailPath).header(AUTHORIZATION, doverId)).andExpect(status().isForbidden());
+            mockMvc.perform(get(certificatePath).header(AUTHORIZATION, doverId)).andExpect(status().isForbidden());
+            mockMvc.perform(get(certificatePath + "/content").header(AUTHORIZATION, doverId))
+                .andExpect(status().isForbidden());
+            mockMvc.perform(get(detailPath + "/documents/doc-9").header(AUTHORIZATION, doverId))
+                .andExpect(status().isForbidden());
+
+            records.updateOne(filter,
+                new Document("$set", new Document("notification.arrival.portOfEntry", " doVer ")));
+            mockMvc.perform(get("/consignments").header(AUTHORIZATION, doverId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[*].reference", hasItem(ref)));
+            mockMvc.perform(get(detailPath).header(AUTHORIZATION, doverId))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.reference").value(ref));
+            mockMvc.perform(get(certificatePath).header(AUTHORIZATION, doverId))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.documentId").value("doc-1"));
+        } finally {
+            records.deleteOne(filter);
+        }
+    }
+
+    private static void assertInspectionListItem(ConsignmentListItem item) {
+        assertThat(item.status()).isEqualTo("IN_PROGRESS");
+        assertThat(item.arrival().expectedArrivalAt()).isEqualTo(Instant.parse("2026-11-30T06:00:00Z"));
+        assertThat(item.importer().name()).isEqualTo("New England Seafood International Ltd");
+        assertThat(item.countryOfExport()).isEqualTo("Iceland");
+        assertThat(item.commodities()).containsExactly(new ConsignmentListItem.CommodityLine(
+            "03024400", "Mackerel, fresh or chilled", 2000.0, List.of(new ConsignmentListItem.SpeciesLine(
+                "MAC", "Atlantic mackerel", "Scomber scombrus", 1200.0))));
+        assertThat(item.documents()).containsExactly(
+            new ConsignmentListItem.DocumentSummary("doc-1", null, "CATCH_CERTIFICATE", "ISL 2026 CC 004417", "COMPLETE"),
+            new ConsignmentListItem.DocumentSummary("doc-2", null, "PROCESSING_STATEMENT", null, null));
+    }
+
+    private static void assertInspectionDetail(ConsignmentDetailResponse detail, ConsignmentListItem item) {
+        assertThat(detail.reference()).isEqualTo(item.reference());
+        assertThat(detail.status()).isEqualTo(item.status());
+        assertThat(detail.countryOfExport()).isEqualTo(item.countryOfExport());
+        assertThat(detail.arrival()).isEqualTo(item.arrival());
+        assertThat(detail.importer().name()).isEqualTo(item.importer().name());
+        assertThat(detail.importer().eori()).isEqualTo("GB222333444000");
+        assertThat(detail.transport()).isEqualTo(new ConsignmentDetailResponse.TransportSummary(
+            "VESSEL", "NORDIC STAR", "9876543", List.of("MSCU1102101")));
+        assertThat(detail.commodities()).isEqualTo(item.commodities());
+        assertThat(detail.documents()).isEqualTo(item.documents());
+    }
+
+    private static void assertInspectionCertificate(CatchCertificateResponse certificate, ConsignmentDetailResponse detail) {
+        assertThat(certificate.reference()).isEqualTo(detail.reference());
+        assertThat(certificate.documentReference()).isEqualTo("ISL 2026 CC 004417");
+        assertThat(certificate.countryOfExport()).isEqualTo(detail.countryOfExport());
+        assertThat(certificate.arrival()).isEqualTo(
+            new CatchCertificateResponse.ArrivalPortAndDate("Grimsby", "2026-11-30"));
+        assertThat(certificate.transport()).isEqualTo(new CatchCertificateResponse.CertificateTransport(
+            "VESSEL", "NORDIC STAR", "9876543", List.of("MSCU1102101"), "BL-ISL-2026-0318"));
+        assertThat(certificate.exporter().name()).isEqualTo("Nordic Catch ehf");
+        assertThat(certificate.exporter().address().townOrCity()).isEqualTo("Akureyri");
+        assertThat(certificate.importer().name()).isEqualTo(detail.importer().name());
+        assertThat(certificate.importer().eori()).isEqualTo(detail.importer().eori());
+        assertThat(certificate.importer().email()).isEqualTo("imports@nesi.example");
+        assertThat(certificate.importer().phone()).isEqualTo("+44 1472 000000");
+        assertThat(certificate.importer().contactName()).isEqualTo("Jamie Example");
+        assertThat(certificate.importer().address().postcode()).isEqualTo("DN37 9TU");
+        assertThat(certificate.agent()).isEqualTo(new CatchCertificateResponse.PartyDetails(
+            "Example Customs Agents Ltd", "Sam Agent", "GB555666777000", "agent@example.org", "+44 1394 000000",
+            new CatchCertificateResponse.Address(null, null, "Felixstowe", null, null, null)));
+        assertThat(certificate.commodities()).containsExactly(new CatchCertificateResponse.CertificateCommodity(
+            "03024400", "Mackerel, fresh or chilled", 2000.0, 1900.0, List.of(
+                new CatchCertificateResponse.CertificateSpecies(
+                    "MAC", "Atlantic mackerel", "Scomber scombrus", 1200.0, 1150.0))));
     }
 
     @Test

@@ -308,8 +308,14 @@ class DocumentIT extends IntegrationBase {
             .andExpect(jsonPath("$.type").value("https://api.cdp.defra.cloud/problems/conflict"))
             .andExpect(jsonPath("$.documents").doesNotHaveJsonPath());
         getDocuments(UUID.randomUUID().toString(), "represented-importer").andExpect(status().isNotFound());
-        getDocuments(notificationId, " ").andExpect(status().isBadRequest());
-        mockMvc.perform(get("/notifications/{id}/documents", notificationId)).andExpect(status().isBadRequest());
+        getDocuments(notificationId, " ")
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.type").value("https://api.cdp.defra.cloud/problems/validation-error"))
+            .andExpect(jsonPath("$.detail").value("Check the request body, identifiers and required headers"));
+        mockMvc.perform(get("/notifications/{id}/documents", notificationId))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.type").value("https://api.cdp.defra.cloud/problems/validation-error"))
+            .andExpect(jsonPath("$.detail").value("Check the request body, identifiers and required headers"));
     }
 
     @Test

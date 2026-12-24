@@ -118,6 +118,8 @@ An agent submission sends a non-blank `agentName` instead of `importer`. The fro
 | Different organisation, mismatched agent capacity, invalid state, stale version or conflicting retry                                  | `409` problem detail                                                                                                                   |
 | Draft not ready                                                                                                                       | `422` problem detail with an `errors` map keyed by JSON Pointer (for example `/notification/commodities`), without saved answer values |
 
+Each `422` error value reads `Does not meet the submission requirement: <schema keyword>`. Request bodies that fail bean validation or have wrongly typed fields (for example a non-integer `concurrencyToken`, a non-boolean `accepted`, or a blank `agentName`) return `400`.
+
 `GET /notifications/{id}` reads from the primary so it returns the saved submission without waiting for secondary replication. Ordinary draft PATCH cannot edit it.
 
 Deploy matching frontend and backend versions: old callers do not send the required read header. Older receipts remain readable without a contact; this change does not backfill older data or persist the frontend's example document list. Restrict the backend to trusted callers: it checks the asserted organisation and recorded capacity but does not independently authenticate the creator, signer or contact. The submit route is always registered and all backend instances must advance the draft version.

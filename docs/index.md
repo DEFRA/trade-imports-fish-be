@@ -4,7 +4,7 @@ This documentation covers the technical architecture, components, and operationa
 
 ## Overview
 
-The Trade Imports Fish Backend is a Spring Boot service that manages fish import notification drafts and supporting document metadata in MongoDB. It provides structured logs and Actuator endpoints.
+The Trade Imports Fish Backend is a Spring Boot service that creates, reads and updates fish import notification drafts. It persists drafts in MongoDB and provides structured logs and Actuator endpoints.
 
 ## Documentation Structure
 
@@ -12,7 +12,8 @@ The Trade Imports Fish Backend is a Spring Boot service that manages fish import
 - [API & Routes](api.md) — Draft endpoints, creation replays and request and response examples
 - [Notification draft API contract](notification-api.md) — Transport, arrival, export, CHED and commodity field rules
 - [Supporting documents API](document-api.md) — Register uploads, save or retry final results, list attachments and remove files
-- [Core Services](services.md) — Draft persistence, reference allocation, atomic updates and document transactions
+- [Inspection API](inspection-api.md) — Authorization header, port mapping, consignment reads and catch certificate PDF streaming
+- [Core Services](services.md) — Draft persistence, reference allocation, atomic updates and schema resources
 - [Configuration](configuration.md) — Environment variables, defaults and local profile overrides
 - [Error Handling](error-handling.md) — ProblemDetail responses, status codes and log correlation
 - [Filters & Middleware](filters.md) — Inbound trace context, outbound trace propagation and health-request log suppression

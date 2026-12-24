@@ -28,6 +28,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.mongodb.core.FindAndModifyOptions;
@@ -38,6 +39,7 @@ import uk.gov.defra.trade.imports.fish.be.controller.dto.SubmitNotificationReque
 import uk.gov.defra.trade.imports.fish.be.domain.Arrival;
 import uk.gov.defra.trade.imports.fish.be.domain.Commodity;
 import uk.gov.defra.trade.imports.fish.be.domain.ExportRegion;
+import uk.gov.defra.trade.imports.fish.be.domain.InspectionStatus;
 import uk.gov.defra.trade.imports.fish.be.domain.Notification;
 import uk.gov.defra.trade.imports.fish.be.domain.NotificationAggregate;
 import uk.gov.defra.trade.imports.fish.be.domain.NotificationStatus;
@@ -83,6 +85,23 @@ class NotificationSubmissionServiceTest {
             .thenReturn(draft(2), winner);
 
         assertThat(service.submit(id, request)).isSameAs(winner);
+    }
+
+    @Test
+    void initializesInspectionStatusWhenSubmissionSucceeds() {
+        var draft = draft(2);
+        when(mongoTemplate.findOne(any(Query.class), eq(NotificationAggregate.class))).thenReturn(draft);
+        when(mongoTemplate.findAndModify(any(Query.class), any(Update.class), any(FindAndModifyOptions.class),
+            eq(NotificationAggregate.class))).thenReturn(draft);
+        var update = ArgumentCaptor.forClass(Update.class);
+
+        service.submit(id, request);
+
+        verify(mongoTemplate).findAndModify(any(Query.class), update.capture(), any(FindAndModifyOptions.class),
+            eq(NotificationAggregate.class));
+        assertThat(draft.getInspectionStatus()).isEqualTo(InspectionStatus.IN_PROGRESS);
+        assertThat(update.getValue().getUpdateObject().get("$set", org.bson.Document.class))
+            .containsEntry("inspectionStatus", InspectionStatus.IN_PROGRESS);
     }
 
     @Test
@@ -162,6 +181,7 @@ class NotificationSubmissionServiceTest {
         var saved = draft(3);
         var acceptedAt = NOW.minusSeconds(1);
         saved.setStatus(NotificationStatus.SUBMITTED);
+        saved.setInspectionStatus(InspectionStatus.IN_PROGRESS);
         saved.setSubmittedAt(acceptedAt);
         saved.setUpdatedAt(acceptedAt);
         saved.setNotification(saved.getNotification().withSubmission(

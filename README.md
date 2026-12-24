@@ -23,11 +23,10 @@ A local environment with:
 - Redis
 - MongoDB
 - CDP Uploader
-- This service.
-- A commented out frontend example.
+- This service
 
 ```bash
-docker compose --profile services up --build -d
+docker compose up --build -d
 ```
 
 The [Floci startup hook](compose/floci/start.d/10-setup-resources.sh) sends AWS CLI

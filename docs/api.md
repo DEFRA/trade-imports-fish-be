@@ -1,12 +1,12 @@
 # API & Routes
 
-The [notification controller](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/java/uk/gov/defra/trade/imports/fish/be/controller/NotificationController.java) creates, reads and partially updates fish import notification drafts. See the [submission contract](notification-api.md#submission-fisb-67) for `POST /notifications/{id}/submit`. The API does not expose notification list or delete routes. Use the [supporting documents API](document-api.md) to register an upload, record final results, list attachments or remove a file.
+The [notification API](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/java/uk/gov/defra/trade/imports/fish/be/controller/NotificationController.java) creates, reads and partially updates fish import notification drafts. The separate [submission controller](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/java/uk/gov/defra/trade/imports/fish/be/controller/NotificationSubmissionController.java) serves `POST /notifications/{id}/submit`; see the [submission contract](notification-api.md#submission-fisb-67). The API does not expose list or delete routes.
 
-The local base URL is `http://localhost:8085`. Swagger UI is at `/swagger-ui.html`, and the OpenAPI definition is at `/v3/api-docs`. Send `application/json` for POST and PATCH; `application/merge-patch+json` is not accepted. Successful notification responses return JSON. See [Error Handling](error-handling.md) for error response bodies and [Monitoring & Observability](monitoring.md#actuator-endpoints) for Actuator routes.
+The local base URL is `http://localhost:8085`. Swagger UI is at `/swagger-ui.html`, and the OpenAPI definition is at `/v3/api-docs`. Send `application/json` for POST and PATCH; `application/merge-patch+json` is not accepted. Successful responses return JSON. See [Error Handling](error-handling.md) for error response bodies and [Monitoring & Observability](monitoring.md#actuator-endpoints) for Actuator routes.
 
 The controller does not authenticate callers or check organisation membership. PATCH checks the organisation asserted in the body; GET checks the organisation asserted in `X-Organisation-Id`. The caller must be trusted to assert the authenticated organisation.
 
-## Notification routes
+## Routes
 
 |       Method and path       |                     Success                     |                                                        Input and domain errors                                                         |
 |-----------------------------|-------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------|
@@ -21,6 +21,25 @@ There is no `PUT /notifications/{id}` route; Spring returns `405 Method Not Allo
 POST requires the `Idempotency-Key` header. The key and the `{id}` path parameter must use the canonical `8-4-4-4-12` hexadecimal UUID format. Either case is accepted; the service uses the lowercase UUID as the notification ID.
 
 See the [notification draft API contract](notification-api.md#request-and-response-fields) for the accepted POST and PATCH fields and the [controller tests](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/test/java/uk/gov/defra/trade/imports/fish/be/controller/NotificationControllerTest.java) for invalid requests.
+POST accepts exactly these fields:
+
+|             Field             |                                            Accepted values                                             |
+|-------------------------------|--------------------------------------------------------------------------------------------------------|
+| `organisationId`              | A non-blank JSON string. Numbers and booleans are not coerced to strings.                              |
+| `createdBy`                   | Optional first-save metadata with a non-blank string `userId` and `actingAs` of `IMPORTER` or `AGENT`. |
+| `notification.transport.mode` | `VESSEL`, `AIR_FREIGHT` or `ROAD_VEHICLE` (case-sensitive)                                             |
+
+PATCH requires `organisationId`, with the same rules, and a `notification` object containing at least one of these sections:
+
+|            Section             |                                                                                                             Accepted values                                                                                                              |
+|--------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `notification.transport.mode`  | As for POST                                                                                                                                                                                                                              |
+| `notification.arrival`         | All of `portOfEntry` (upper-case code matching `^[A-Z0-9-]+$`), `expectedArrivalDate` (a real `YYYY-MM-DD` date) and `expectedArrivalTime` (24-hour `HH:mm`). Read as UK local time, the arrival must exist and must not be in the past. |
+| `notification.countryOfExport` | Two upper-case letters                                                                                                                                                                                                                   |
+| `notification.ched.reference`  | `CHEDP.GB.YYYY.NNNNNNN`. Required with a country outside the EU-27; rejected with an EU-27 country or without `countryOfExport`.                                                                                                         |
+| `notification.commodities`     | A non-empty list. See [Commodity details](notification-api.md#commodity-details) for item validation and reference-data behavior.                                                                                                        |
+
+Unknown fields are rejected at every level. This includes the legacy flat `transportMethod` field and server-owned fields such as `id`, `status`, timestamps, `exportRegion`, `arrival.expectedArrivalAt` and `arrival.borderControlPost`. PATCH also rejects explicit `null` sections. Numeric enum values and trailing content after the JSON object are rejected. The [controller tests](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/test/java/uk/gov/defra/trade/imports/fish/be/controller/NotificationControllerTest.java) cover these cases.
 
 ### Create or replay a draft
 

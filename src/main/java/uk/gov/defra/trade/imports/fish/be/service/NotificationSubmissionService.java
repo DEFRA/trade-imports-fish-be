@@ -23,6 +23,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import uk.gov.defra.trade.imports.fish.be.controller.dto.NotificationResponse;
 import uk.gov.defra.trade.imports.fish.be.controller.dto.SubmitNotificationRequest;
+import uk.gov.defra.trade.imports.fish.be.domain.InspectionStatus;
 import uk.gov.defra.trade.imports.fish.be.domain.Notification;
 import uk.gov.defra.trade.imports.fish.be.domain.NotificationAggregate;
 import uk.gov.defra.trade.imports.fish.be.domain.NotificationStatus;
@@ -82,6 +83,7 @@ public class NotificationSubmissionService {
         draft.setNotification(prepareSubmission(draft.getNotification(), request, declaration));
         draft.setConcurrencyToken(Math.incrementExact(draft.version()));
         draft.setStatus(NotificationStatus.SUBMITTED);
+        draft.setInspectionStatus(InspectionStatus.IN_PROGRESS);
         draft.setSubmittedAt(submittedAt);
         draft.setUpdatedAt(submittedAt);
         validateSubmittedNotification(draft);
@@ -90,6 +92,7 @@ public class NotificationSubmissionService {
             .set("notification.declaration", declaration)
             .set("concurrencyToken", draft.version())
             .set("status", draft.getStatus())
+            .set("inspectionStatus", draft.getInspectionStatus())
             .set("submittedAt", submittedAt)
             .set("updatedAt", submittedAt);
         if (agentSubmission) {

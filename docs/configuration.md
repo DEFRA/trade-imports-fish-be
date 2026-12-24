@@ -28,17 +28,6 @@ The tables describe defaults in [`application.yml`](https://github.com/DEFRA/tra
 
 [`MongoConfig`](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/java/uk/gov/defra/trade/imports/fish/be/configuration/MongoConfig.java) applies the custom SSL context when `spring.data.mongodb.ssl.enabled` is `true`. This setting does not enable MongoDB TLS on its own: enable TLS in `MONGO_URI` (for example, with `tls=true`). The default URI does not use TLS. See [MongoDB persistence](services.md#mongodb-persistence) for notification operations that override the client read preference.
 
-## Commodity reference data
-
-|             Property              |   Environment variable   | Default |
-|-----------------------------------|--------------------------|---------|
-| `reference-data.api-url`          | `REFERENCE_DATA_API_URL` | Empty   |
-| `reference-data.commodities-path` | `COMMODITIES_PATH`       | Empty   |
-
-Set both values for live [commodity lookups](notification-api.md#commodity-reference-data). The service resolves the path against the base URL. Both the base and resolved URL must be absolute HTTP(S) URLs with a host and no embedded credentials.
-
-Only an explicit `ENVIRONMENT` of `local`, `dev`, `test`, `perf-test` or `ext-test` allows fallback to the bundled seed when configuration is missing, the fetch fails or the response is invalid. The service logs a warning when using the seed. In other environments, including when `ENVIRONMENT` is unset, unavailable reference data returns `503` for a PATCH that needs it. Neither activating the `local` Spring profile alone nor the `/info` default of `local` enables fallback.
-
 ## CDP and AWS
 
 |         Property          |   Environment variable   |            Default             |                                             Purpose                                              |
@@ -54,6 +43,24 @@ Only an explicit `ENVIRONMENT` of `local`, `dev`, `test`, `perf-test` or `ext-te
 The STS client uses the AWS SDK's `DefaultCredentialsProvider` chain. The draft service does not call STS directly.
 
 `cdp.metrics.enabled`, `cdp.cloudwatch.endpoint`, `aws.emf.enabled`, `aws.emf.environment`, `aws.emf.service.name` and `aws.emf.service.type` are declared in YAML but not read by the publisher. See [CloudWatch EMF publisher](monitoring.md#cloudwatch-emf-publisher) for how publishing is wired.
+
+## Commodity reference data
+
+|             Property              |   Environment variable   | Default |                           Purpose                            |
+|-----------------------------------|--------------------------|---------|--------------------------------------------------------------|
+| `reference-data.api-url`          | `REFERENCE_DATA_API_URL` | Empty   | Base URL for the commodity reference data API                |
+| `reference-data.commodities-path` | `COMMODITIES_PATH`       | Empty   | Path resolved against the base URL to request commodity data |
+
+[`application.yml`](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/resources/application.yml) declares these settings. The resolved endpoint must use HTTP or HTTPS and must not contain credentials. In `local`, `dev`, `test`, `perf-test` and `ext-test`, a failed remote load can fall back to the bundled commodity data; in other environments, unavailable reference data results in `503`.
+
+## S3 documents
+
+|         Property          |  Environment variable  |                  Default                  |                                 Purpose                                  |
+|---------------------------|------------------------|-------------------------------------------|--------------------------------------------------------------------------|
+| `cdp.s3.documents-bucket` | `CDP_DOCUMENTS_BUCKET` | `trade-imports-fish-documents`            | Bucket the [PDF content route](inspection-api.md#pdf-content) reads from |
+| `cdp.s3.endpoint`         | `AWS_ENDPOINT_URL`     | Unset; `http://localhost:4566` in `local` | Optional S3 endpoint override; when set, path-style access is used       |
+
+[`AwsConfig`](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/java/uk/gov/defra/trade/imports/fish/be/configuration/AwsConfig.java) builds the `S3Client` with `aws.region` and the default credentials provider. The endpoint is only applied when `cdp.s3.endpoint` is non-blank, which `application-local.yml` sets from `AWS_ENDPOINT_URL`.
 
 ## Logging
 
