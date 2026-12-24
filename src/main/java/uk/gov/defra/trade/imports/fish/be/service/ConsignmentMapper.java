@@ -197,11 +197,15 @@ final class ConsignmentMapper {
             .filter(Objects::nonNull)
             .map(document -> new DocumentSummary(
                 document.documentId(),
-                document.documentId() == null ? null : documentNames.get(document.documentId()),
+                documentName(document.documentId(), documentNames),
                 documentTypeName(document),
                 document.documentReference(),
                 document.reviewStatus()))
             .toList();
+    }
+
+    private static String documentName(String documentId, Map<String, String> documentNames) {
+        return documentId == null ? null : documentNames.get(documentId);
     }
 
     private static String documentTypeName(DocumentRef document) {

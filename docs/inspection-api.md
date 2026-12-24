@@ -115,7 +115,7 @@ Both detail routes match `documentId` to `files[].fileId` in `document_sets` for
 }
 ```
 
-Weights are the importer's declared weights. The notification stores no separate catch certificate, processing statement or non-manipulation declaration weights, so none are returned. The [detail response](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/java/uk/gov/defra/trade/imports/fish/be/controller/dto/ConsignmentDetailResponse.java) returns the notification's `submittedAt` timestamp as `submittedAtDate`. `arrival.portOfEntry` is the assigned port's display name (`Grimsby` or `Dover`) on list items, details and certificates. Agent, exporter, contact details, addresses, CHED, border control post, fishery product weights and internal identifiers are not read or returned.
+Weights are the importer's declared weights. The notification stores no separate catch certificate, processing statement or non-manipulation declaration weights, so none are returned. The [detail response](https://github.com/DEFRA/trade-imports-fish-be/blob/main/src/main/java/uk/gov/defra/trade/imports/fish/be/controller/dto/ConsignmentDetailResponse.java) returns the notification's `submittedAt` timestamp as `submittedAtDate`. `arrival.portOfEntry` is the assigned port's display name (`Grimsby` or `Dover`) on list items, details and certificates. On list items and details, `arrival` is omitted when the notification has no arrival, or when it has neither a stored `portOfEntry` nor an `expectedArrivalAt`. The detail `importer` is omitted when it has neither a `name` nor an `eori`. Agent, exporter, contact details, addresses, CHED, border control post, fishery product weights and internal identifiers are not read or returned.
 
 ## Catch certificate response
 
@@ -176,7 +176,7 @@ If multiple document types share a `documentId`, the route selects the first `CA
 }
 ```
 
-Only the matching document entry is returned, not the full `documents` list. `transport.vesselName` is the carrying vessel, not the fishing vessel, and `arrival.portOfEntry` / `expectedArrivalDate` stand in for the certificate's port and date of landing. Catch area, catch dates, fishing licence, flag state, call sign and validating authority are not stored in V1 and are not returned. Party fields are copied by name, so any other stored party keys, internal identifiers, `creationRequest` and `declaration` are never returned.
+Only the matching document entry is returned, not the full `documents` list. `transport.vesselName` is the carrying vessel, not the fishing vessel, and `arrival.portOfEntry` / `expectedArrivalDate` stand in for the certificate's port and date of landing. Catch area, catch dates, fishing licence, flag state, call sign and validating authority are not stored in V1 and are not returned. `countryOfExport` (on all consignment routes) and each certificate address `countryCode` are converted to English country names when the stored value is an ISO 3166-1 alpha-2 code (case-insensitive, surrounding whitespace ignored, and `UK` is treated as `GB`); any other value is returned unchanged. Party fields are copied by name, so any other stored party keys, internal identifiers, `creationRequest` and `declaration` are never returned.
 
 ## PDF content
 
